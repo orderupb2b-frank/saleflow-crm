@@ -182,7 +182,12 @@ async function register(request) {
 }
 // 只允許導回這些 AI 平台（HTTPS）
 function okRedirect(u) {
-  try { const x = new URL(u); return x.protocol === 'https:' && ['chatgpt.com', 'chat.openai.com', 'claude.ai', 'claude.com', 'gemini.google.com'].includes(x.hostname); } catch { return false; }
+  try {
+    const x = new URL(u);
+    // 電腦上的工具（Gemini CLI、Claude Code 等）用本機回呼：http://localhost:隨機埠/...
+    if (x.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(x.hostname)) return true;
+    return x.protocol === 'https:' && ['chatgpt.com', 'chat.openai.com', 'claude.ai', 'claude.com', 'gemini.google.com', 'vertexaisearch.cloud.google.com'].includes(x.hostname);
+  } catch { return false; }
 }
 async function body(request) {
   const ct = request.headers.get('content-type') || '';
