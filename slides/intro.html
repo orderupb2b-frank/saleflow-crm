@@ -1191,6 +1191,12 @@ aside.notes{display:none}
 .ps-sts button.off{background:#F6F5F9;border-color:var(--line);color:#A8A2B8;text-decoration:line-through}
 .ps-sts button.off::before{content:"–"}
 #pdfdlg .pd-btns{align-items:center}
+.pd-allp{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14.5px;font-weight:600;color:var(--ink);cursor:pointer}
+.pd-allp input{width:17px;height:17px;accent-color:var(--violet)}
+@media print{
+  html.pdf-allplans #s-plan .plan[data-i2="4"],html.pdf-allplans #s-plan .plan[data-i2="5"],html.pdf-allplans #s-plan .plan[data-i2="6"],html.pdf-allplans #s-plan .plan.over{display:flex!important}
+  html.pdf-allplans #s-plan .plan.morep{display:none!important}
+}
 #psSum{margin-right:auto;font-size:13.5px;color:var(--ink2)}
 #psSum b{color:var(--c4);font-size:16px}
 @media print{.slide.pskip{display:none!important}}
@@ -3055,6 +3061,7 @@ Excel：不用開發、任何 ERP 都能做，但要有人定時操作，會有�
   <div class="ps-h"><b>要印哪些頁面</b><span><button type="button" id="psAll">全選</button><button type="button" id="psNone">全不選</button></span></div>
   <div class="ps-list" id="psList"></div>
   <p class="pd-note">互動頁（例如四種客戶價格、報表分頁）底下的小標籤就是各個情境，點一下可以取消，只印需要的情境。選擇會記在這台電腦；頁面順序照「排序／隱藏頁面」的設定。</p>
+  <label class="pd-allp"><input type="checkbox" id="pdAllPlans"> 價格頁印出全部方案（含 Business／Scale／Enterprise 價格）</label>
   <div class="pd-btns"><span id="psSum"></span><button id="pdCancel">取消</button><button id="pdGo" class="pri">開始輸出</button></div>
 </div></div>
 
@@ -3481,6 +3488,9 @@ function openPdf(){document.getElementById('pdWarn').hidden=!IS_SAFARI;document.
 document.getElementById('bPdf').onclick=openPdf;
 document.getElementById('pdCancel').onclick=()=>PDG.classList.remove('open');
 PDG.addEventListener('click',e=>{if(e.target===PDG)PDG.classList.remove('open')});
+(function(){const k='orderup_pdf_allplans',c=document.getElementById('pdAllPlans');let on=false;try{on=localStorage.getItem(k)==='1'}catch(e){}
+const set=v=>{document.documentElement.classList.toggle('pdf-allplans',v);c.checked=v};set(on);
+c.onchange=()=>{set(c.checked);try{localStorage.setItem(k,c.checked?'1':'0')}catch(e){}}})();
 document.getElementById('pdGo').onclick=()=>{PDG.classList.remove('open');setTimeout(()=>window.print(),80)};
 
 /* ---------- v7 feature map navigation ---------- */
