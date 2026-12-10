@@ -455,6 +455,19 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .fin-sub { font-size:11px; color:var(--text3); margin-top:2px; }
 .fin-bar { height:5px; background:var(--bg4); border-radius:3px; overflow:hidden; margin:4px 0 10px; max-width:220px; }
 .fin-bar > div { height:100%; background:var(--green); }
+.bt-h { font-size:12.5px; font-weight:600; margin:14px 0 2px; }
+.bt-h span { font-weight:400; color:var(--text3); }
+.bt-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-height:40px; padding:5px 0; border-bottom:1px solid var(--border); font-size:13px; }
+.bt-l { flex:1 1 170px; min-width:0; display:flex; align-items:center; gap:8px; }
+.bt-r { flex:none; max-width:100%; margin-left:auto; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px 8px; }
+.bt-kind { flex:none; min-width:30px; text-align:center; padding:1px 7px; border-radius:6px; background:var(--bg3); color:var(--text2); font-size:11.5px; white-space:nowrap; }
+.bt-name { min-width:0; overflow-wrap:anywhere; line-height:1.35; }
+.bt-amt { font-family:var(--mono); font-weight:500; white-space:nowrap; }
+.bt-pill { flex:none; padding:1px 8px; border-radius:999px; font-size:11.5px; font-weight:500; white-space:nowrap; background:var(--bg3); color:var(--text2); }
+.bt-pill.warn { color:var(--yellow); } .bt-pill.bad { color:var(--red); } .bt-pill.ok { color:var(--green); }
+.bt-fold > summary { cursor:pointer; list-style:none; } .bt-fold > summary::-webkit-details-marker { display:none; }
+.bt-fold > summary.bt-txt, .bt-more > summary { cursor:pointer; font-size:12px; color:var(--text3); padding:8px 0; }
+.bt-more { margin-top:10px; }
 .acc-cards { display:none; }
 .merge-row { display:flex; gap:8px; align-items:center; padding:9px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12.5px; }
 .acc-card { background:var(--bg2); border:1px solid var(--border); border-radius:10px; padding:11px 12px; margin-bottom:8px; cursor:pointer; }
@@ -2171,7 +2184,7 @@ function renderMCompany() {
   if (!acc && isExpStage(lead)) { const t = expTotal(lead); info += kv('預計成交', t ? '$' + fmtNum(t) + (lead.expected_months ? '・' + lead.expected_months + ' 個月' : '') : '', 'openExpModal(\'' + id + '\')'); }
   if (acc) {
     const f = acctFin(cp.contracts || []);
-    info += kv('月費', f.monthly ? '$' + fmtNum(f.monthly) : '', 'setCpTabM(\'deals\')')
+    info += kv('每月', f.monthly ? '$' + fmtNum(f.monthly) : '', 'setCpTabM(\'deals\')')
       + kv('未收', f.unpaid ? '<span style="color:' + (f.nextPay && daysUntil(f.nextPay.due_date) < 0 ? 'var(--red)' : 'inherit') + '">$' + fmtNum(f.unpaid) + (f.nextPay ? '・' + esc(f.nextPay.due_date || '') : '') + '</span>' : '已收齊', 'setCpTabM(\'deals\')')
       + kv('續約', f.renewDate ? esc(f.renewDate) + (f.renewDays != null ? '・剩 ' + f.renewDays + ' 天' : '') : '', 'setCpTabM(\'deals\')')
       + kv('導入', acc.onboarding_stage ? esc(acc.onboarding_stage) : '還沒設定', 'openMOnb(\'' + acc.id + '\')');
@@ -6763,6 +6776,130 @@ function ctTermInfo(c) {
   const done = Math.min(total, Math.floor(cur - mv(c.start_date)) + 1);
   return { total: total, done: done, label: (cur > mv(c.end_date) ? '已到期' : '第 ' + done + ' / ' + total + ' 個月') };
 }
+// ── 買了什麼：把所有成交單的明細攤平成「一樣東西一行」（只管顯示；合約總額、收款的算法不變）──
+const THING_KINDS = ['站台', '客製', '維運', '其他'];
+function itemKindGuess(it) {
+  if (it && THING_KINDS.indexOf(it.kind) >= 0) return it.kind;
+  const n = String((it && it.name) || '');
+  if (/維運|維護/.test(n)) return '維運';
+  if (it.src === 'custom' || it.bonus_type === 'custom' || /客製|串接/.test(n)) return '客製';
+  if (it.src === 'sub' || it.bonus_type === 'renewal' || /月費|訂閱|年約|方案|續約/.test(n)) return '站台';
+  return '其他';
+}
+// 一張成交單的每月金額怎麼分：客製那一項另外填的維運費先扣掉，剩下的算站台月費（沒有站台就算維運）
+function dealSplit(c) {
+  const cat = c.deal_category || '', items = dealItems(c), mf = ctMonthly(c);
+  const kinds = items.map(itemKindGuess);
+  // 主約、續約或有月費的單，沒有一項看得出是站台或維運時，把金額最大的那項當站台
+  if (kinds.indexOf('站台') < 0 && kinds.indexOf('維運') < 0 && !/客製/.test(cat) && (/主約|續約/.test(cat) || mf > 0)) {
+    let j = -1;
+    items.forEach(function (it, i) { if (!it.kind && kinds[i] === '其他' && (Number(it.amount) || 0) > 0 && (j < 0 || Number(it.amount) > Number(items[j].amount))) j = i; });
+    if (j >= 0) kinds[j] = '站台';
+  }
+  const m = items.map(function (it, i) { return kinds[i] === '客製' ? (Number(it.monthly) || 0) : 0; });
+  const rest = Math.max(0, mf - m.reduce(function (a, b) { return a + b; }, 0));
+  let to = '', idx = -1;
+  if (rest > 0) {
+    if (kinds.indexOf('站台') >= 0) { to = 'site'; idx = kinds.indexOf('站台'); }
+    else if (kinds.indexOf('維運') >= 0) { to = 'maint'; idx = kinds.indexOf('維運'); }
+    else {
+      const listed = items.map(function (it, i) { return i; }).filter(function (i) { return (Number(items[i].amount) || 0) > 0 || m[i] || items[i].kind; });
+      const cu = listed.filter(function (i) { return kinds[i] === '客製' && !m[i]; })[0];
+      if (cu != null && (/客製/.test(cat) || listed.every(function (i) { return kinds[i] === '客製'; }))) { to = 'custom'; idx = cu; }
+      else to = 'new';
+    }
+  }
+  return { items: items, kinds: kinds, m: m, rest: rest, to: to, idx: idx };
+}
+function dealThings(contracts) {
+  let out = [];
+  (contracts || []).forEach(function (c) {
+    const cat = c.deal_category || '', sp = dealSplit(c);
+    const mk = function (kind, name, monthly, once, end) {
+      return { ctId: c.id, kind: kind, name: name || c.name || '成交', monthly: monthly, once: once, end: end || '', days: end ? daysUntil(end) : null, cat: cat, start: c.start_date || c.signed_date || '' };
+    };
+    let site = false;
+    sp.items.forEach(function (it, i) {
+      const kind = sp.kinds[i], amt = Number(it.amount) || 0, m = sp.m[i] + (sp.idx === i ? sp.rest : 0);
+      if (kind === '站台') { if (!site) { site = true; out.push(mk(kind, c.name || it.name, m, 0, c.end_date)); } return; }   // 一張成交單算一個站台
+      if (amt === 0 && !m && !it.kind) return;                                                                            // 贈送、折抵不列
+      out.push(mk(kind, it.name, m, amt, (m || kind === '維運') ? c.end_date : ''));
+    });
+    if (sp.to === 'new') out.push(mk(/客製/.test(cat) ? '維運' : '站台', c.name, sp.rest, 0, c.end_date));
+  });
+  // 到期的舊約如果已經續了（同一類有一張比較新的在跑，是續約單或起始日接得上），就不列，細節留在成交單裡
+  const gap = function (a, b) { return Math.abs((new Date(String(a).slice(0, 10)) - new Date(String(b).slice(0, 10))) / 86400000); };
+  out = out.filter(function (x) {
+    if (!(x.end && x.days < 0) || (x.kind !== '站台' && x.kind !== '維運')) return true;
+    return !out.some(function (y) {
+      return y !== x && y.kind === x.kind && !(y.end && y.days < 0) && y.start && y.start > x.start && (y.cat === '續約' || gap(y.start, x.end) <= 120);
+    });
+  });
+  const ord = { '站台': 0, '客製': 1, '維運': 2, '其他': 3 };
+  return out.map(function (t, i) { t.i = i; return t; }).sort(function (a, b) { return (ord[a.kind] - ord[b.kind]) || (a.i - b.i); });
+}
+function thingsFin(things) {
+  const cnt = function (k) { return things.filter(function (t) { return t.kind === k; }).length; };
+  return { monthly: things.reduce(function (n, t) { return n + ((!t.end || t.days >= 0) ? (Number(t.monthly) || 0) : 0); }, 0), sites: cnt('站台'), customs: cnt('客製') };
+}
+function thingsBrief(f) { return (f.sites ? f.sites + ' 站台・' : '') + (f.customs ? f.customs + ' 客製・' : ''); }
+// 成交單表單：月費欄只放站台月費（客製的維運費在明細那一項）
+function dfSiteMonthlyVal(ct) {
+  if (!ctMonthly(ct)) return (ct.monthly_fee != null && ct.monthly_fee !== '') ? String(ct.monthly_fee) : '';
+  const sp = dealSplit(ct);
+  return (sp.to === 'custom' || !sp.rest) ? '' : String(sp.rest);
+}
+function dfKinds() {
+  const g = function (id) { const e = document.getElementById(id); return e ? e.value : ''; };
+  return _df.items.length ? dealSplit({ deal_category: g('dfCat'), monthly_fee: numLoose(g('dfMonthly')), items: _df.items }).kinds : [];
+}
+function mdShort(d) { return d ? String(d).slice(5, 10).replace('-', '/') : ''; }
+function thingsCardHtml(acc, contracts) {
+  const things = dealThings(contracts), can = canEditAcc(acc);
+  const pill = function (cls, txt) { return '<span class="bt-pill' + (cls ? ' ' + cls : '') + '">' + txt + '</span>'; };
+  const dim = function (s) { return '<span style="color:var(--text3);font-weight:400">' + s + '</span>'; };
+  const endPill = function (t) {
+    if (!t.end) return '';
+    const d = t.days;
+    return d < 0 ? pill('bad', '已到期 ' + (-d) + ' 天') : d === 0 ? pill('warn', '今天到期') : d <= 90 ? pill('warn', d + ' 天後到期') : pill('', '到 ' + esc(String(t.end).slice(2, 10).replace(/-/g, '/')));
+  };
+  const row = function (t) {
+    const amt = t.kind === '站台' ? (t.monthly ? '$' + fmtNum(t.monthly) + '/月' : dim('月費沒填'))
+      : t.kind === '維運' ? (t.monthly ? '$' + fmtNum(t.monthly) + '/月' : t.once ? '$' + fmtNum(t.once) : dim('—'))
+      : (t.once ? '一次 $' + fmtNum(t.once) : dim('贈送'));
+    return '<div class="bt-row"><div class="bt-l"><span class="bt-kind">' + t.kind + '</span><span class="bt-name">' + esc(t.name) + '</span></div><div class="bt-r"><span class="bt-amt">' + amt + '</span>'
+      + (t.kind === '客製' ? pill('', t.monthly ? '維運 $' + fmtNum(t.monthly) + '/月' : '沒有維運') : '') + endPill(t)
+      + (can ? '<button class="btn btn-ghost btn-sm" title="改這張成交單" onclick="openEditContract(\'' + t.ctId + '\',\'' + acc.id + '\')">✏️</button>' : '') + '</div></div>';
+  };
+  const main = things.filter(function (t) { return t.kind !== '其他'; }), other = things.filter(function (t) { return t.kind === '其他'; });
+  let h = '<div class="bt-h">買了什麼 <span>' + things.length + '</span></div>' + main.map(row).join('');
+  if (other.length) {
+    h += main.length && other.length > 2
+      ? '<details class="bt-fold"><summary class="bt-row"><div class="bt-l"><span class="bt-kind">其他</span><span class="bt-name">' + other.length + ' 項</span></div><div class="bt-r"><span class="bt-amt">一次 $' + fmtNum(other.reduce(function (n, t) { return n + (Number(t.once) || 0); }, 0)) + '</span>' + dim('▾') + '</div></summary>' + other.map(row).join('') + '</details>'
+      : other.map(row).join('');
+  }
+  if (!things.length) h += '<div style="font-size:12.5px;color:var(--text3);padding:8px 0">還沒有成交單</div>';
+  const pays = [];
+  (contracts || []).forEach(function (c) {
+    const li = dealInstallments(c);
+    li.forEach(function (p, i) { if (p.paid_date || Number(p.amount) > 0) pays.push({ c: c, p: p, i: i, n: li.length }); });   // 0 元又沒收的（作廢單）不列
+  });
+  const open = pays.filter(function (x) { return !x.p.paid_date; }).sort(function (a, b) { return String(a.p.due_date || '9').localeCompare(String(b.p.due_date || '9')); });
+  const done = pays.filter(function (x) { return x.p.paid_date; }).sort(function (a, b) { return String(b.p.paid_date).localeCompare(String(a.p.paid_date)); });
+  const payRow = function (x) {
+    const p = x.p, d = p.paid_date ? null : daysUntil(p.due_date);
+    const st = p.paid_date ? pill('ok', esc(mdShort(p.paid_date)) + ' 收到')
+      : d != null && d < 0 ? pill('bad', '逾期 ' + (-d) + ' 天') : pill('', p.due_date ? esc(mdShort(p.due_date)) + ' 到期' : '沒排日期');
+    return '<div class="bt-row"><div class="bt-l"><span class="bt-name">' + esc(x.c.name || '成交') + (x.n > 1 || (p.label && p.label !== '全額') ? '・' + esc(p.label || '') : '') + '</span></div>'
+      + '<div class="bt-r"><span class="bt-amt">$' + fmtNum(p.paid_date ? instPaidAmt(p) : p.amount) + '</span>' + st
+      + (!p.paid_date && window.isAdmin ? '<button class="btn btn-secondary btn-sm" style="font-size:11px" onclick="confirmPayment(\'' + x.c.id + '\',' + x.i + ',\'' + acc.id + '\')">收到了</button>' : '') + '</div></div>';
+  };
+  if (pays.length) {
+    h += '<div class="bt-h">收款 <span>' + pays.length + '</span></div>' + open.map(payRow).join('') + done.slice(0, 3).map(payRow).join('');
+    if (done.length > 3) h += '<details class="bt-fold"><summary class="bt-txt">更早收到的 ' + (done.length - 3) + ' 筆</summary>' + done.slice(3).map(payRow).join('') + '</details>';
+  }
+  return h;
+}
 function acctFin(contracts) {
   const f = { total: 0, paid: 0, unpaid: 0, monthly: 0, nextPay: null, start: '', end: '', count: (contracts || []).length };
   (contracts || []).forEach(function (c) {
@@ -6778,6 +6915,7 @@ function acctFin(contracts) {
     }
   });
   f.unpaid = Math.max(0, f.total - f.paid);
+  const tf = thingsFin(dealThings(contracts)); f.monthly = tf.monthly; f.sites = tf.sites; f.customs = tf.customs;
   const nr = pickNextRenewal(contracts || []);
   f.renewDate = nr ? nr.end_date : '';
   f.renewDays = nr ? daysUntil(nr.end_date) : null;
@@ -6883,7 +7021,7 @@ function buildDealFormHtml(ct, def) {
     +     '<div class="form-group"><label class="form-label">合約到期／續約日 <span style="font-weight:400;color:var(--text3)">（啟用日 +1 年）</span></label><input class="form-input" id="dfRenew" type="date" value="' + esc(ct.end_date || def.end_date || '') + '"></div>'
     +   '</div>'
     +   '<div class="form-row">'
-    +     '<div class="form-group"><label class="form-label">月費（未稅）<span style="font-weight:400;color:var(--text3)">客戶頁月費加總用</span></label><input class="form-input" id="dfMonthly" type="number" min="0" placeholder="例：3680；空白則從開通內容的「月費：」帶入" value="' + esc(ct.monthly_fee != null ? String(ct.monthly_fee) : (ctMonthly(ct) ? String(ctMonthly(ct)) : '')) + '"></div>'
+    +     '<div class="form-group"><label class="form-label">月費（未稅）<span style="font-weight:400;color:var(--text3)">客製的維運費填在明細那一項</span></label><input class="form-input" id="dfMonthly" type="number" min="0" placeholder="例：3680；空白則從開通內容的「月費：」帶入" value="' + esc(dfSiteMonthlyVal(ct)) + '"></div>'
     +     '<div class="form-group"></div>'
     +   '</div></div>'
     + '<div class="df-sec">' + dfSec(num(), '開通內容', '<button type="button" class="btn btn-ghost btn-sm" style="font-size:11px" onclick="applyDealTemplate(true)">📋 套用方案模板</button>')
@@ -6931,15 +7069,20 @@ function dfPreset(kind) {
 function renderDfItems() {
   const el = document.getElementById('dfItems'); if (!el) return;
   if (!_df.items.length) { el.innerHTML = '<div style="font-size:12px;color:var(--text3);padding:6px 0">尚無明細，按「＋ 新增明細」或從報價帶入</div>'; renderDfSum(); return; }
+  const kds = dfKinds();
   el.innerHTML = _df.items.map(function (it, i) {
     let bo = '<option value="">— 獎金類別 —</option>';
+    const kd = kds[i] || '其他'; let ko = '';
+    THING_KINDS.forEach(function (k) { ko += '<option' + (kd === k ? ' selected' : '') + '>' + k + '</option>'; });
     Object.keys(BONUS_TYPES).forEach(function (k) { bo += '<option value="' + k + '"' + (it.bonus_type === k ? ' selected' : '') + '>' + BONUS_TYPES[k] + '</option>'; });
     return '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap">'
       + '<input class="form-input" style="flex:2 1 180px" placeholder="項目名稱" value="' + esc(it.name || '') + '" oninput="_df.items[' + i + '].name=this.value">'
       + '<input class="form-input" style="flex:1 1 90px;font-family:var(--mono)" type="number" min="0" placeholder="金額" value="' + esc(it.amount == null ? '' : String(it.amount)) + '" oninput="_df.items[' + i + '].amount=this.value;dfSyncSingleInst();renderDfSum()">'
+      + '<select class="form-select" style="flex:0 0 78px" title="這一項是什麼" onchange="_df.items[' + i + '].kind=this.value;renderDfItems()">' + ko + '</select>'
       + '<select class="form-select" style="flex:1 1 120px' + (it.bonus_type ? '' : ';border-color:var(--red)') + '" onchange="_df.items[' + i + '].bonus_type=this.value;this.style.borderColor=\'\';renderDfSum()">' + bo + '</select>'
       + '<button type="button" class="btn btn-ghost btn-sm" onclick="_df.items.splice(' + i + ',1);renderDfItems();dfSyncSingleInst()">🗑</button>'
-      + '</div>';
+      + '</div>'
+      + (kd === '客製' ? '<div style="margin:-2px 0 8px"><input class="form-input" style="max-width:240px;font-family:var(--mono)" type="number" min="0" placeholder="維運費／月（沒有就空白）" value="' + esc(it.monthly == null ? '' : String(it.monthly)) + '" oninput="_df.items[' + i + '].monthly=this.value"></div>' : '');
   }).join('');
   renderDfSum();
 }
@@ -7052,6 +7195,7 @@ function initDealForm(ct, quotes, preNoteId) {
     quoteNoteId: (ct && ct.quote_note_id) || preNoteId || null,
     isNew: !ct
   };
+  if (ct) { const sp = dealSplit(ct); if (sp.to === 'custom' && _df.items[sp.idx]) _df.items[sp.idx].monthly = sp.rest; }   // 舊的客製單：月費就是維運費
 }
 function afterDealFormOpen(preNoteId) {
   const f = document.getElementById('modalFooter');
@@ -7099,7 +7243,7 @@ function readDealForm() {
   if (_df.isNew && !(_df.files || []).length) { const fe = document.getElementById('dfFile'); if (fe) fe.classList.add('err'); toast('請附上客戶簽回的報價單', 'error'); return null; }
   if (!salesId) { toast('請選擇業績歸屬業務', 'error'); return null; }
   if (!signed) { toast('請填寫簽約日', 'error'); return null; }
-  const items = [];
+  const items = [], kds = dfKinds();
   for (let i = 0; i < _df.items.length; i++) {
     const it = _df.items[i];
     const nm = String(it.name || '').trim(), amt = numLoose(it.amount);
@@ -7108,6 +7252,8 @@ function readDealForm() {
     if (amt == null || amt < 0) { toast('「' + nm + '」請填金額（贈送填 0）', 'error'); return null; }
     if (!it.bonus_type) { toast('「' + nm + '」請選擇獎金類別', 'error'); return null; }
     const o = { name: nm, amount: amt, bonus_type: it.bonus_type }; if (it.src) o.src = it.src;
+    if (THING_KINDS.indexOf(it.kind) >= 0) o.kind = it.kind;
+    if (kds[i] === '客製' && numLoose(it.monthly) > 0) o.monthly = numLoose(it.monthly);
     items.push(o);
   }
   if (!items.length) { toast('請至少填一項成交明細', 'error'); return null; }
@@ -7133,7 +7279,11 @@ function readDealForm() {
     deal_category: cat,
     plan_content: document.getElementById('dfContent').value.trim() || null,
     amount: total,
-    monthly_fee: (function () { const v = numLoose(document.getElementById('dfMonthly')?.value); if (v != null) return v; return ctMonthly({ plan_content: document.getElementById('dfContent').value }) || null; })(),
+    monthly_fee: (function () {   // 成交單月費 = 站台月費 + 各客製項目的維運費
+      const ex = items.reduce(function (n, it) { return n + (Number(it.monthly) || 0); }, 0);
+      const v = numLoose(document.getElementById('dfMonthly')?.value); if (v != null) return v + ex;
+      return (ctMonthly({ plan_content: document.getElementById('dfContent').value }) + ex) || null;
+    })(),
     items: items,
     installments: inst,
     quote_note_id: _df.quoteNoteId || null,
@@ -7593,13 +7743,14 @@ function companyDealsCardHtml(acc, contracts) {
   return '<div class="cp-card">'
     + '<div class="cp-card-h"><div class="cp-card-t">💰 合約與收款</div><button class="btn btn-primary btn-sm" onclick="startDealFromQuote(\'' + acc.lead_id + '\')">✅ 報價成交</button></div>'
     + '<div class="fin-grid">'
-    +   stat('月費', f.monthly ? '$' + fmtNum(f.monthly) : '—', f.monthly ? '未稅／月' : '成交單未填月費')
+    +   stat('每月', f.monthly ? '$' + fmtNum(f.monthly) : '—', f.monthly ? '未稅／月' : '成交單未填月費')
     +   stat('已收', '$' + fmtNum(f.paid), '合約總額 $' + fmtNum(f.total), f.total > 0 && f.paid >= f.total ? 'var(--green)' : '')
     +   stat('未收', '$' + fmtNum(f.unpaid), np ? '下期 ' + esc(np.due_date || '—') + (npd != null && npd < 0 ? '（逾期）' : '') : '已收齊', np && npd != null && npd < 0 ? 'var(--red)' : '')
-    +   stat('下次續約', f.renewDate ? esc(f.renewDate) : '—', f.renewDate ? (f.renewDays < 0 ? '已過期 ' + (-f.renewDays) + ' 天' : '剩 ' + f.renewDays + ' 天') + (f.start ? '・合約自 ' + esc(f.start) : '') : '成交單未填到期日', f.renewDate && f.renewDays < 0 ? 'var(--red)' : (f.renewDate && f.renewDays <= f.renewWarn ? 'var(--yellow)' : ''))
+    +   stat('最近到期', f.renewDate ? esc(f.renewDate) : '—', f.renewDate ? (f.renewDays < 0 ? '已過期 ' + (-f.renewDays) + ' 天' : '剩 ' + f.renewDays + ' 天') + (f.start ? '・合約自 ' + esc(f.start) : '') : '成交單未填到期日', f.renewDate && f.renewDays < 0 ? 'var(--red)' : (f.renewDate && f.renewDays <= f.renewWarn ? 'var(--yellow)' : ''))
     + '</div>'
     + (f.total ? finBarHtml(f) : '')
-    + '<div id="contractList">' + renderContractList(contracts, acc.id) + '</div>'
+    + thingsCardHtml(acc, contracts)
+    + (contracts.length ? '<details class="bt-more"><summary>成交單 ' + contracts.length + ' 張（回簽檔、備註、修改）</summary><div id="contractList">' + renderContractList(contracts, acc.id) + '</div></details>' : '<div id="contractList"></div>')
     + '</div>';
 }
 
@@ -9782,12 +9933,12 @@ function renderAccountsList(accs, keepSearch) {
   };
   const missChip = function (a) { return accMissingSigned(a) ? ' <button type="button" class="td-kind" style="border:0;cursor:pointer" onclick="event.stopPropagation();pickDealFilesForAccount(\'' + a.id + '\')">缺回簽</button>' : ''; };
   html += '<div class="panel acc-table-wrap"><table class="data-table"><thead><tr>'
-    + '<th>客戶</th><th>導入</th><th>收款</th><th>續約</th><th>報價</th><th style="text-align:right">月費</th>'
+    + '<th>客戶</th><th>導入</th><th>收款</th><th>續約</th><th>報價</th><th style="text-align:right">每月</th>'
     + '</tr></thead><tbody>';
   shown.forEach(function (r) {
     const a = r.a, f = r.f;
     html += '<tr onclick="openAccountDetail(\'' + a.id + '\')" style="cursor:pointer;' + (r.off ? 'opacity:0.55' : '') + '">'
-      + '<td><div style="font-weight:500">' + esc(a.name) + missChip(a) + '</div><div style="font-size:11px;color:var(--text3)">' + (r.off ? '<span style="color:var(--red)">終止合作</span>・' : '') + esc(a.user_name || '—') + '</div></td>'
+      + '<td><div style="font-weight:500">' + esc(a.name) + missChip(a) + '</div><div style="font-size:11px;color:var(--text3)">' + (r.off ? '<span style="color:var(--red)">終止合作</span>・' : '') + thingsBrief(f) + esc(a.user_name || '—') + '</div></td>'
       + '<td style="font-size:12.5px">' + onbCell(a) + '</td>'
       + '<td style="font-size:12.5px">' + payCell(f) + '</td>'
       + '<td style="font-size:12.5px">' + renewCell(f) + '</td>'
@@ -9800,6 +9951,7 @@ function renderAccountsList(accs, keepSearch) {
     const a = r.a, f = r.f;
     html += '<div class="acc-card" onclick="openAccountDetail(\'' + a.id + '\')"' + (r.off ? ' style="opacity:0.55"' : '') + '>'
       + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>' + esc(a.name) + '</b><span style="font-family:var(--mono);font-weight:600">' + (f.monthly ? '$' + fmtNum(f.monthly) + '<span style="font-size:11px;color:var(--text3);font-weight:400">/月</span>' : '') + '</span></div>'
+      + (thingsBrief(f) ? '<div style="font-size:11px;color:var(--text3);margin-top:2px">' + thingsBrief(f).replace(/・$/, '') + '</div>' : '')
       + '<div style="margin:6px 0;font-size:12.5px">' + onbCell(a) + missChip(a) + '</div>'
       + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px">'
       +   '<div><div style="color:var(--text3);font-size:11px">收款</div>' + payCell(f) + '</div>'
