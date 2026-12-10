@@ -1541,8 +1541,41 @@ document.addEventListener('DOMContentLoaded',function(){var b=document.getElemen
 const SUPABASE_URL = 'https://gsguqkyznapnanuzdoac.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_CWhs41Nk32zcc3RC2m_fkQ_oUHy0Auo';
 const { createClient } = supabase;
+// ── 寫入安全網：重要資料沒存進去一定要講，不能假裝成功 ──
+const SF_WRITE_TABLES = /\/rest\/v1\/(leads|contacts|activities|notes|accounts|contracts|cold_calls|call_logs|deal_files)(\?|$)/;
+let _sfFailAt = 0, _sfErrToastAt = 0, _sfNetToastAt = 0;
+function sfErrText(e) {
+  const m = String((e && e.message) || e || '');
+  if (navigator.onLine === false || /Failed to fetch|NetworkError|Load failed/i.test(m)) return '網路不通';
+  if (/JWT|expired/i.test(m)) return '登入過期，請重新整理';
+  return m || '請再試一次';
+}
+function sfWriteFailed(why) {
+  _sfFailAt = Date.now();
+  const at = _sfFailAt;
+  // 畫面自己有講錯誤就不重複；它沒講，這裡補一句
+  setTimeout(function () {
+    if (_sfErrToastAt >= at || Date.now() - _sfNetToastAt < 4000) return;
+    _sfNetToastAt = Date.now();
+    toast('有資料沒存進去（' + why + '），重新整理後再確認', 'error');
+  }, 600);
+}
+async function sfFetch(input, init) {
+  const url = typeof input === 'string' ? input : ((input && input.url) || '');
+  const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+  const isWrite = method !== 'GET' && method !== 'HEAD' && SF_WRITE_TABLES.test(url);
+  try {
+    const res = await fetch(input, init);
+    if (isWrite && !res.ok) sfWriteFailed(res.status === 401 || res.status === 403 ? '登入過期或沒有權限' : '代碼 ' + res.status);
+    return res;
+  } catch (e) {
+    if (isWrite) sfWriteFailed('網路不通');
+    throw e;
+  }
+}
 const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  global: { fetch: sfFetch }
 });
 
 // ── State ──
@@ -1679,12 +1712,15 @@ async function bootApp() {
 
   // Load user profile and role (safe - .maybeSingle() won't throw if no row)
   let profile = null;
-  try {
-    const { data } = await db.from('user_profiles').select('*').eq('id', currentUser.id).maybeSingle();
-    profile = data;
-  } catch(e) { profile = null; }
+  for (let i = 0; i < 2 && !profile; i++) {   // 讀不到再試一次
+    try {
+      const { data, error } = await db.from('user_profiles').select('*').eq('id', currentUser.id).maybeSingle();
+      profile = data;
+      if (!error) break;
+    } catch(e) { profile = null; }
+  }
   window.userProfile = profile;
-  window.isAdmin = !profile || profile.role === 'admin'; // if no profile, default to admin
+  window.isAdmin = !!profile && profile.role === 'admin'; // 讀不到個人資料就當一般業務，不預設成主管
   const name = profile?.full_name || currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0] || 'User';
 
   document.getElementById('sidebarName').textContent = name + (window.isAdmin ? ' 👑' : '');
@@ -1731,7 +1767,6 @@ async function loadGlobalData() {
     if (upErr) ({ data: up, error: upErr } = await db.from('user_profiles').select('id,full_name,role,email').order('created_at'));
     if (upErr) throw upErr;
     usersData = (up || []).filter(u => u.full_name || u.email); // only include users with a name
-    console.log('usersData loaded:', JSON.stringify(usersData));
     // If RLS only returned 1 row (ourselves), also pull unique users from leads as fallback
     if (usersData.length <= 1) {
       const { data: leadUsers } = await db.from('leads').select('user_id,user_name').not('user_id','is',null);
@@ -1745,7 +1780,6 @@ async function loadGlobalData() {
         });
       }
     }
-    console.log('usersData final:', JSON.stringify(usersData));
   } catch(e) { console.error('usersData load failed:', e); usersData = []; }
 }
 
@@ -1797,7 +1831,6 @@ function openMoreMenu() {
   const b = function (pg, ico, label) { return '<button class="btn btn-secondary" style="justify-content:flex-start;width:100%;margin-bottom:8px;height:44px" onclick="closeModal();navigate(\'' + pg + '\')">' + ico + '　' + label + '</button>'; };
   const dark = document.documentElement.getAttribute('data-theme') !== 'light';
   openModal('更多', ''
-    + '<div style="font-size:12px;color:var(--text3);margin:-4px 0 8px">這些在電腦上比較好用</div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">'
     + b('mclients', '🔍', '找客戶') + b('standup', '📋', '站會')
     + b('onboard', '🚀', '導入看板')
@@ -1932,7 +1965,7 @@ function mLeadRow(l, m, opt) {
   const acc = m.accByLead[l.id];
   const sub = opt.sub != null ? opt.sub : (acc ? '合作中' + (acc.onboarding_stage ? '・' + esc(acc.onboarding_stage) : '') + (opt.owner && l.user_name ? '・' + esc(l.user_name) : '')
     : '<button type="button" class="m-stg" onclick="event.stopPropagation();stagePick(this,\'' + mQ(l.id) + '\')">' + esc(getStageName(l.stage_id) || '階段') + ' ▾</button>' + (opt.owner && l.user_name ? esc(l.user_name) : ''));
-  const due = opt.why != null ? { t: opt.why, cls: opt.whyCls || '' } : mDue(l.next_contact_date);
+  const due = opt.why != null ? { t: opt.why, cls: opt.whyCls || '' } : sfClosed(l) ? { t: '', cls: '' } : mDue(l.next_contact_date);
   const ph = m.phoneOf[l.id];
   return '<div class="m-row' + ctagCls(l) + '" onclick="openCompany(\'' + mQ(l.id) + '\')">' + mDot(l)
     + '<div class="m-nm">' + starMark(l) + esc(l.name) + '<small>' + sub + '</small></div>'
@@ -1966,7 +1999,7 @@ async function renderMToday() {
   // 要打的電話
   const calls = [];
   m.leads.forEach(function (l) {
-    if (!mMine(l.user_id) || !l.next_contact_date || String(l.next_contact_date).slice(0, 10) > today) return;
+    if (!mMine(l.user_id) || !l.next_contact_date || String(l.next_contact_date).slice(0, 10) > today || sfClosed(l)) return;
     calls.push({ k: 'lead', d: String(l.next_contact_date).slice(0, 10), h: mLeadRow(l, m, { call: true, owner: _mScope === 'all' }) });
   });
   m.ccs.forEach(function (c) {
@@ -2084,7 +2117,7 @@ function mcDraw() {
     if (_mcF.grade.length && _mcKind === 'all') return;
     const cs = m.contactsBy[l.id] || [];
     if (!hit([l.name, l.company, l.tax_id].concat(cs.map(function (c) { return c.name; }), cs.map(function (c) { return c.phone; })))) return;
-    const nd = l.next_contact_date ? String(l.next_contact_date).slice(0, 10) : '';
+    const nd = l.next_contact_date && !sfClosed(l) ? String(l.next_contact_date).slice(0, 10) : '';
     rows.push({ s: mcSortKey({ nd: nd, upd: l.updated_at, name: l.name, amt: isExpStage(l) ? expTotal(l) : 0 }), h: mLeadRow(l, m, { owner: _mcKind !== 'mine', call: !!q }) });
   });
   if ((_mcKind === 'cc' || _mcKind === 'all' || q) && !m.pool) mEnsurePool();
@@ -2192,7 +2225,7 @@ async function renderMMe() {
   const dealAccs = new Set(dealsM.map(function (c) { return c.account_id; })).size;
   const exp = m.leads.filter(function (l) { return (all || l.user_id === uid) && isExpStage(l) && expTotal(l) > 0; });
   const expSum = exp.reduce(function (s, l) { return s + expTotal(l); }, 0);
-  const overdue = m.leads.filter(function (l) { return (all || l.user_id === uid) && l.next_contact_date && String(l.next_contact_date).slice(0, 10) < today && !m.accByLead[l.id]; }).length;
+  const overdue = m.leads.filter(function (l) { return (all || l.user_id === uid) && l.next_contact_date && String(l.next_contact_date).slice(0, 10) < today && !m.accByLead[l.id] && !sfClosed(l); }).length;
   const won = new Set(m.cts.map(function (c) { return String(c.quote_note_id || ''); }));
   const noReply = m.quotes.filter(function (n) { const l = m.leadById[n.lead_id]; return l && (all || l.user_id === uid) && !won.has(String(n.id)) && daysSince(n.created_at) >= 7; }).length;
   // 獎金（依實收月）
@@ -4606,8 +4639,9 @@ async function saveInlineLog() {
 
 // ════════════════════════ 手機版名單 ════════════════════════
 let mlScope = null, mlStage = 'open', mlQuery = '', mlLimit = 40, mlStar = false;
+function sfClosed(l) { return !!l && getStageKey(l.stage_id) === '結案'; }
 function mlDue(l) {
-  if (!l.next_contact_date) return { cls: '', txt: '', rank: 2 };
+  if (!l.next_contact_date || sfClosed(l)) return { cls: '', txt: '', rank: 2 };
   const d = daysUntil(String(l.next_contact_date).slice(0, 10));
   if (d < 0) return { cls: 'late', txt: '逾期 ' + (-d) + ' 天', rank: 0, d: d };
   if (d === 0) return { cls: 'today', txt: '今天聯絡', rank: 0, d: d };
@@ -4624,8 +4658,8 @@ function mlCard(l, due, showOwner) {
   const c0 = (l.contacts || [])[0];
   const phone = c0 && c0.phone ? String(c0.phone).replace(/[^\d+#,]/g, '') : '';
   const idle = Math.max(0, -daysUntil(String(l.updated_at || l.created_at).slice(0, 10)));
-  const dueTxt = due.txt || (idle >= 14 && !won ? idle + ' 天沒動' : '未排');
-  const dueCls = due.txt ? due.cls : (idle >= 14 && !won ? 'late' : '');
+  const dueTxt = sfClosed(l) ? '' : (due.txt || (idle >= 14 && !won ? idle + ' 天沒動' : '未排'));
+  const dueCls = sfClosed(l) ? '' : (due.txt ? due.cls : (idle >= 14 && !won ? 'late' : ''));
   const who = [c0 && c0.name, showOwner ? (l.user_name || '未指派') : ''].filter(Boolean).join('・');
   const stg = won ? '<span class="m-stg">已成交</span>'
     : '<button type="button" class="m-stg" onclick="event.stopPropagation();stagePick(this,\'' + mQ(l.id) + '\')">' + esc(getStageName(l.stage_id) || '階段') + ' ▾</button>';
@@ -4929,7 +4963,7 @@ function gsRecentHtml() {
   const today = nowDateStr();
   const src = leadsData.length ? leadsData : (_mCache ? _mCache.leads : []);
   const mine = src.filter(function (l) { return l.user_id === currentUser.id || (window.isAdmin && !isMobile()); });
-  const due = mine.filter(function (l) { return l.next_contact_date && String(l.next_contact_date).slice(0, 10) <= today; })
+  const due = mine.filter(function (l) { return l.next_contact_date && String(l.next_contact_date).slice(0, 10) <= today && !sfClosed(l); })
     .sort(function (a, b) { return String(a.next_contact_date).localeCompare(String(b.next_contact_date)); });
   const recent = mine.filter(function (l) { return due.indexOf(l) < 0; })
     .sort(function (a, b) { return String(b.updated_at || '').localeCompare(String(a.updated_at || '')); }).slice(0, 5);
@@ -5765,8 +5799,8 @@ function bdSu(uid, k) {
   reps.forEach(function (r) {
     const o = r.rep;
     if (k === 'new') { t = '新名單'; r.assigned.forEach(function (a) { rows.push({ id: a.id, owner: o, name: a.name, sub: '分配 ' + a.at.slice(5) + (a.contacted ? '・首聯 ' + bdHrs(a.hours) : ''), right: a.contacted ? '已聯絡' : '沒打', cls: a.contacted ? 'good' : 'bad' }); }); }
-    if (k === 'due') { t = '到期追蹤'; r.due.forEach(function (d) { rows.push({ id: d.id, owner: o, name: d.name, sub: d.stage + '・原定 ' + bdMd(d.date), right: d.done ? '有跟' : '沒跟', cls: d.done ? 'good' : 'bad' }); }); }
-    if (k === 'attn') { t = '要關注'; r.attention.forEach(function (x) { rows.push({ id: x.id, owner: o, name: x.name, sub: x.hits.map(function (h) { return h.text; }).join('；'), right: x.stage, cls: 'warn' }); }); }
+    if (k === 'due') { t = '到期追蹤'; r.due.forEach(function (d) { rows.push({ id: d.id, owner: o, name: d.name, sub: stageLabelOf(d.stage) + '・原定 ' + bdMd(d.date), right: d.done ? '有跟' : '沒跟', cls: d.done ? 'good' : 'bad' }); }); }
+    if (k === 'attn') { t = '要關注'; r.attention.forEach(function (x) { rows.push({ id: x.id, owner: o, name: x.name, sub: x.hits.map(function (h) { return h.text; }).join('；'), right: stageLabelOf(x.stage), cls: 'warn' }); }); }
     if (k === 'acts') { t = '活動'; r.acts.forEach(function (a) { rows.push({ id: a.id, owner: o, name: a.name, sub: a.time + '・' + a.content, right: a.label }); }); }
     if (k === 'cold' && r.cold) { t = '陌開'; rows.push({ owner: o, name: r.cold.exempt ? '免陌開（' + r.cold.exempt + '）' : '撥打 ' + r.cold.calls + ' 通・接通 ' + r.cold.connected, sub: r.cold.week_target != null ? '這週累計 ' + r.cold.week_calls + '／目標 ' + r.cold.week_target : '', right: r.cold.exempt ? '' : r.cold.calls + '/' + r.cold.target, cls: r.cold.exempt || r.cold.calls >= r.cold.target ? 'good' : 'bad' }); }
   });
@@ -5800,7 +5834,7 @@ const bdAl = function (cls, icon, t) { return '<span class="bd-al ' + cls + '">'
 const bdRepOk = function (uid) { return _bd.rep === 'all' || uid === _bd.rep; };
 const BD_STG = ['配出去', '已聯絡', '約Demo', '密切追蹤', '議價中', '成交'];
 const BD_SRC_C = { FB: '#4f6bed', '官網': '#17a364', '行銷信': '#c07f00', Google: '#dc4a3f', '陌開': '#8a6d3b', '未填': '#9aa0ad' };
-function bdNameRows(ids, right, cls) { const N = _bd.rj.names; return ids.map(function (id) { const x = N[id] || { name: '' }; return { id: id, owner: x.owner, name: x.name, sub: x.stage + (x.last ? '・最後活動 ' + bdMd(x.last) : '・沒有活動'), right: right || '', cls: cls || '' }; }); }
+function bdNameRows(ids, right, cls) { const N = _bd.rj.names; return ids.map(function (id) { const x = N[id] || { name: '' }; return { id: id, owner: x.owner, name: x.name, sub: stageLabelOf(x.stage) + (x.last ? '・最後活動 ' + bdMd(x.last) : '・沒有活動'), right: right || '', cls: cls || '' }; }); }
 function bdFunnelSvg(f) {
   const n0 = f.stages[0].length, nar = window.innerWidth < 620;
   const cx = nar ? 150 : 230, rowH = 46, gap = 6, maxW = nar ? 160 : 300, minW = nar ? 44 : 56, H = 6 * (rowH + gap), VW = nar ? 440 : 760;
@@ -5834,7 +5868,7 @@ function bdF() { return _bd.rj.funnel[_bd.rep] || { stages: [[], [], [], [], [],
 function bdStage(i) { const ids = bdF().stages[i]; bdList(BD_STG[i] + ' ' + ids.length, bdNameRows(ids)); }
 function bdLeak(i, k) { const e = bdF().leaks[i][k]; bdList(BD_STG[i] + ' → ' + e.label + ' ' + e.ids.length, bdNameRows(e.ids, e.label, e.k === 'lost' || e.k === 'nc' ? 'bad' : e.k === 'wait' ? 'warn' : '')); }
 function bdSrc(k) { const N = _bd.rj.names, f = bdF(); const ids = f.stages[0].filter(function (id) { return (N[id] || {}).src === k; }); bdList(k, bdNameRows(ids)); }
-function bdAttnRows(list) { return list.map(function (x) { return { id: x.id, owner: x.owner, name: x.name, sub: x.hits.map(function (h) { return h.text; }).join('；'), right: x.stage, cls: 'warn' }; }); }
+function bdAttnRows(list) { return list.map(function (x) { return { id: x.id, owner: x.owner, name: x.name, sub: x.hits.map(function (h) { return h.text; }).join('；'), right: stageLabelOf(x.stage), cls: 'warn' }; }); }
 function bdSec1(j) {
   const f = bdF(), n = f.stages[0].length;
   const att = j.attention.filter(function (x) { return bdRepOk(x.owner_id); });
@@ -5847,7 +5881,7 @@ function bdSec1(j) {
   const src = tot ? '<div><div class="bd-srcbar">' + f.src.map(function (x) { return '<i style="width:' + (x[1] / tot * 100) + '%;background:' + (BD_SRC_C[x[0]] || '#888') + '"></i>'; }).join('') + '</div><div class="bd-srcl">' + f.src.map(function (x) { return '<span onclick="bdSrc(\'' + esc(x[0]) + '\')"><i style="background:' + (BD_SRC_C[x[0]] || '#888') + '"></i>' + esc(x[0]) + ' ' + x[1] + '</span>'; }).join('') + '</div></div>' : '';
   const starH = stars.length ? '<div><div class="bd-lab">★ 主管關注 ' + stars.length + '</div><div class="bd-ml" style="border-top:0">' + stars.map(function (s) {
     const mv = s.moved.length ? '→ ' + s.moved.join(' → ') : (s.acts ? '活動 ' + s.acts + '・階段沒動' : '這段期間沒動');
-    return '<button type="button" class="bd-mi ' + (s.moved.length ? '' : s.acts ? 'warn' : 'bad') + '" onclick="bdLead(\'' + s.id + '\')"><span>' + esc(s.name) + '<em style="font-style:normal;color:var(--text3);font-weight:400;font-size:12px">・' + esc(String(s.owner).split(' ')[0]) + '・' + esc(s.stage) + '</em></span><small>' + esc(mv) + '</small></button>';
+    return '<button type="button" class="bd-mi ' + (s.moved.length ? '' : s.acts ? 'warn' : 'bad') + '" onclick="bdLead(\'' + s.id + '\')"><span>' + esc(s.name) + '<em style="font-style:normal;color:var(--text3);font-weight:400;font-size:12px">・' + esc(String(s.owner).split(' ')[0]) + '・' + esc(stageLabelOf(s.stage)) + '</em></span><small>' + esc(mv) + '</small></button>';
   }).join('') + '</div></div>' : '';
   const attH = att.length ? '<div><div class="bd-lab">要關注 ' + att.length + bdQ('attn') + '</div>' + bdTabsHtml('review', bdGroupsOf([], [], att, j.today, true), true) + '</div>' : '';
   return bdSec('users', 'var(--accent)', '配的名單後來怎麼樣', 'funnel', alerts, (n ? bdFunnelSvg(f) + src : '<div class="bd-empty">這段期間沒有配名單</div>') + starH + attH);
@@ -5864,7 +5898,7 @@ function bdGroupsOf(assigned, due, attention, date, noStar) {
     const o = { id: id, name: name, text: text, cls: cls, owner: owner }; idx[k] = o; G[g].push(o);
   };
   assigned.filter(function (a) { return !a.contacted; }).forEach(function (a) { add('new', a.id, a.name, '分配後還沒打', 'bad'); });
-  due.filter(function (d) { return !d.done; }).forEach(function (d) { add('due', d.id, d.name, d.stage + '・' + (d.date < date ? '逾期・原定 ' + bdMd(d.date) : '沒跟'), 'bad'); });
+  due.filter(function (d) { return !d.done; }).forEach(function (d) { add('due', d.id, d.name, stageLabelOf(d.stage) + '・' + (d.date < date ? '逾期・原定 ' + bdMd(d.date) : '沒跟'), 'bad'); });
   attention.forEach(function (x) { x.hits.forEach(function (hh) { const g = BD_HIT_G[hh.key]; if (!g || (noStar && g === 'star')) return; add(g, x.id, x.name, hh.text, g === 'star' ? '' : 'warn', x.owner, g === 'due'); }); });
   return BD_GRP.map(function (g) { return [g[0], g[1], G[g[0]]]; }).filter(function (g) { return g[2].length; });
 }
@@ -6357,7 +6391,7 @@ function createKanbanCard(lead) {
   card.draggable = true;
   const due = mlDue(lead);
   const idle = Math.max(0, -daysUntil(String(lead.updated_at || lead.created_at).slice(0, 10)));
-  const dueHtml = due.txt ? '<span class="kc-due ' + due.cls + '">' + due.txt.replace('📅 ', '') + '</span>'
+  const dueHtml = sfClosed(lead) ? '<span class="kc-due"></span>' : due.txt ? '<span class="kc-due ' + due.cls + '">' + due.txt.replace('📅 ', '') + '</span>'
     : (idle >= 14 && !convertedLeadIds.has(lead.id) ? '<span class="kc-due late">' + idle + ' 天沒動</span>' : '<span class="kc-due">未排</span>');
   const owner = lead.user_name ? '<span class="kc-owner" title="' + esc(lead.user_name) + '">' + esc(String(lead.user_name).split(/\s+/)[0].slice(0, 6)) + '</span>' : '<span class="kc-owner none">未指派</span>';
   card.innerHTML = '<div class="kc-name">' + ctagHtml(lead) + starMark(lead) + esc(lead.name) + ctagLblHtml(lead) + (convertedLeadIds.has(lead.id) ? ' <span class="badge badge-green" style="font-size:10px;padding:1px 6px">已成交</span>' : '') + '</div>'
@@ -6617,15 +6651,17 @@ async function colDrop(e, stageId) {
   if (srcStage === stageId) { await saveColOrder(stageId); return; }
   // 換欄：先存位置（畫面已就位），再改階段
   saveColOrder(stageId);
-  await updateLeadStage(lead, stageId);
-  afterStageChanged(lead.id, stageId, srcStage);
+  const stageSaved = await updateLeadStage(lead, stageId);
+  if (stageSaved) afterStageChanged(lead.id, stageId, srcStage);
   renderKanban(document.getElementById('leadSearch')?.value || '');
 }
 
 async function updateLeadStage(lead, stageId) {
-  await db.from('leads').update({ stage_id: stageId, updated_at: new Date().toISOString() }).eq('id', lead.id);
+  const r = await db.from('leads').update({ stage_id: stageId, updated_at: new Date().toISOString() }).eq('id', lead.id);
+  if (r.error) { toast('沒存到，階段沒變：' + sfErrText(r.error), 'error'); return false; }
   lead.stage_id = stageId;
   toast(`已移至「${getStageName(stageId)}」`, 'success');
+  return true;
 }
 
 async function convertToAccount(lead) {
@@ -7197,8 +7233,9 @@ function askLostReason(leadId) {
       if (r === '其他' && !nt) { toast('選「其他」請寫一下原因', 'error'); return; }
       const note = document.getElementById('lrNote').value.trim();
       const full = r + (note ? '：' + note : '');
-      const { error } = await db.from('leads').update({ lost_reason: full, lost_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', leadId);
-      if (error) { toast('儲存失敗：' + error.message + '（是否已執行 v4 SQL？）', 'error'); return; }
+      const { error } = await db.from('leads').update({ lost_reason: full, lost_at: new Date().toISOString(), next_contact_date: null, updated_at: new Date().toISOString() }).eq('id', leadId);
+      if (error) { toast('儲存失敗：' + sfErrText(error), 'error'); return; }
+      const lostLd = leadsData.find(function (x) { return x.id === leadId; }); if (lostLd) lostLd.next_contact_date = null;
       await db.from('activities').insert({ type: 'note', content: '【結案】' + full, lead_id: leadId, user_id: currentUser.id, created_at: new Date().toISOString() });
       gateDone(); closeModal(); toast('已記錄結案原因', 'success');
       refreshCurrentView(leadId);
@@ -7721,7 +7758,8 @@ async function stagePicked(leadId, stageId) {
 }
 async function companyStage(leadId, stageId) {
   const prev = (leadsData.find(x => x.id === leadId) || (window._cp && window._cp.lead) || {}).stage_id;
-  await db.from('leads').update({ stage_id: stageId, updated_at: new Date().toISOString() }).eq('id', leadId);
+  const r = await db.from('leads').update({ stage_id: stageId, updated_at: new Date().toISOString() }).eq('id', leadId);
+  if (r.error) { toast('沒存到，階段沒變：' + sfErrText(r.error), 'error'); await refreshCompany(); return; }
   const l = leadsData.find(x => x.id === leadId); if (l) l.stage_id = stageId;
   toast('階段：' + getStageName(stageId), 'success');
   await refreshCompany();
@@ -8319,13 +8357,14 @@ async function openAddActivity(leadId) {
       const content = document.getElementById('actContent').value.trim();
       if (!content) { toast('請填寫內容', 'error'); return; }
       const contactId = document.getElementById('actContact')?.value || null;
-      await db.from('activities').insert({
+      const rAct = await db.from('activities').insert({
         type: document.getElementById('actType').value,
         content, lead_id: leadId,
         contact_id: contactId || null,
         user_id: currentUser.id,
         created_at: localToISO(document.getElementById('actDate').value, document.getElementById('actTime').value)
       });
+      if (rAct.error) { toast('存不進去：' + sfErrText(rAct.error) + '（內容還在，再按一次）', 'error'); return; }
       // 下次聯絡：有選就更新；沒選且原本已到期／逾期，代表這次已聯絡過 → 清掉
       const nx = document.getElementById('actNext')?.value || '';
       if (nx !== curNext && (nx || (curNext && curNext <= nowDateStr()))) {
@@ -11971,7 +12010,11 @@ function openModal(title, bodyHTML, buttons) {
     const btn = document.createElement('button');
     btn.className = 'btn ' + (b.cls||'btn-secondary');
     btn.textContent = b.label;
-    btn.onclick = b.action;
+    btn.onclick = async function (ev) {
+      if (typeof b.action !== 'function' || btn.dataset.busy) return;   // 連按兩下只算一次
+      btn.dataset.busy = '1';
+      try { return await b.action.call(btn, ev); } finally { delete btn.dataset.busy; }
+    };
     footer.appendChild(btn);
   });
   document.getElementById('modalOverlay').style.display = 'flex';
@@ -12012,12 +12055,15 @@ function openConfirm(title, msg, onConfirm, onCancel, confirmLabel, cancelLabel)
 }
 
 function toast(msg, type) {
+  const now = Date.now();
+  if (type === 'error') _sfErrToastAt = now;
+  else if ((type || 'success') === 'success' && now - _sfFailAt < 2500) return; // 剛有資料沒存進去，就不要再跳「成功」
   const t = document.createElement('div');
   t.className = 'toast toast-' + (type||'success');
   t.innerHTML = (type==='error'?'✕ ':'✓ ') + esc(msg);
   document.body.appendChild(t);
   setTimeout(() => t.classList.add('show'), 10);
-  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3000);
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, type === 'error' ? 6000 : 3000);
 }
 
 // colDragOver, colDragLeave, deleteActivity defined above
@@ -12026,7 +12072,8 @@ function toast(msg, type) {
 
 async function quickStageChange(leadId, stageId) {
   const prevStage = (leadsData.find(l => l.id === leadId) || {}).stage_id;
-  await db.from('leads').update({ stage_id: stageId, updated_at: new Date().toISOString() }).eq('id', leadId);
+  const r = await db.from('leads').update({ stage_id: stageId, updated_at: new Date().toISOString() }).eq('id', leadId);
+  if (r.error) { toast('沒存到，階段沒變：' + sfErrText(r.error), 'error'); renderKanban(document.getElementById('leadSearch')?.value || ''); return; }
   // Update local data
   const lead = leadsData.find(l => l.id === leadId);
   if (lead) lead.stage_id = stageId;
