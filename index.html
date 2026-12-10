@@ -840,6 +840,7 @@ select.ml-chip.m-owner.on { background-color:var(--accent); }
 .ctx-up { margin-left:auto; }
 .ctx-toggle { display:block; width:100%; text-align:left; background:none; border:0; color:var(--text3); font:inherit; font-size:12px; padding:10px 0; cursor:pointer; }
 .ctx-toggle:hover { color:var(--text); }
+@media (max-width:768px) { .ctx-file span { max-width:150px; } .ctx-up { margin-left:0; } .ctx-meta { font-size:12px; } .wq-next-a .df-chip { padding:4px 9px; } }
 .contract-note-item { padding:8px 10px; background:var(--bg2); border-radius:6px; margin-bottom:6px; font-size:12.5px; color:var(--text2); }
 .contract-note-meta { font-size:11px; color:var(--text3); margin-top:3px; }
 
@@ -1045,7 +1046,7 @@ select.ml-chip.m-owner.on { background-color:var(--accent); }
 .il-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:6px}
 .il-row .df-chip{height:28px;display:inline-flex;align-items:center;padding:0 9px;font-size:12px}
 .il-sep{width:1px;height:18px;background:var(--border);margin:0 4px}
-.ql-res{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.ql-res{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
 .ql-res .df-chip{height:42px;display:flex;align-items:center;justify-content:center;font-size:14px}
 .ql-ta{width:100%;box-sizing:border-box;min-height:74px;font-size:15px;line-height:1.55}
 .ql-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -6052,7 +6053,6 @@ function wqDraw() {
     body = wqNextCard(l) + '<div class="wq-grid">'
       + f('階段', esc(getStageName(l.stage_id)) + (B.days_in_stage != null ? ' <span class="wk-mut">' + B.days_in_stage + ' 天</span>' : ''))
       + f('負責', esc(l.user_name || userNameById(l.user_id, '') || '—'))
-      + f('下次聯絡', l.next_contact_date ? '<span class="' + (B.overdue ? 'wk-bad' : '') + '">' + esc(l.next_contact_date) + '</span>' : '<span class="wk-mut">—</span>')
       + f('上次聯絡', last ? esc(fmtDate(last.created_at).slice(0, 10)) + ' <span class="wk-mut">' + (B.days_since_touch != null ? B.days_since_touch + ' 天前' : '') + '</span>' : '<span class="wk-warn">沒有紀錄</span>')
       + f('產業', '<select class="form-select wq-sel" onchange="wqSave(\'industry\',this.value||null)">' + indOpts + '</select>')
       + f('來源', '<select class="form-select wq-sel" onchange="wqSave(\'source_id\',this.value||null)">' + srcOpts + '</select>')
