@@ -94,7 +94,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .sec-tab.on { color:var(--text); border-bottom-color:var(--accent); font-weight:600; }
 @media (max-width:768px){ #sectionTabs { padding:0 8px; } }
 #topbar { height: 56px; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 20px; gap: 12px; flex-shrink: 0; }
-#content { flex: 1; overflow-y: auto; padding: 24px; }
+:is(#content,#contentUnder) { flex: 1; overflow-y: auto; padding: 24px; }
 
 /* ── Sidebar ── */
 .sidebar-logo { padding: 16px 16px 12px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
@@ -601,7 +601,7 @@ select.ml-chip.m-owner.on { background-color:var(--accent); }
 @media (max-width:768px){
   .ql-mic-big { display:block; }
   .ql-voice { display:none !important; }
-  #main.m-company-page #content { padding-top:8px; }
+  #main.m-company-page :is(#content,#contentUnder) { padding-top:8px; }
   .form-input, .form-textarea { font-size:16px; padding:10px 12px; }
   .form-select { font-size:16px; padding:4px 10px; }
   .btn-sm { min-height:36px; }
@@ -850,7 +850,7 @@ select.ml-chip.m-owner.on { background-color:var(--accent); }
   #topbar { height:52px; padding:0 14px; }
   .topbar-title { font-size:15px; }
   #topbarActions { display:none; }
-  #content { padding:14px 14px 96px; }
+  :is(#content,#contentUnder) { padding:14px 14px 96px; }
   #bottom-nav { display:flex; }
   #fab { display:flex; }
   .drawer { width:100% !important; }
@@ -887,7 +887,7 @@ select.ml-chip.m-owner.on { background-color:var(--accent); }
 
 
 /* ── Quotes ── */
-#content.quote-mode { padding:8px 10px 10px; overflow:hidden; }
+:is(#content,#contentUnder).quote-mode { padding:8px 10px 10px; overflow:hidden; }
 .quote-page-wrap { display:flex; flex-direction:column; gap:6px; height:100%; min-height:0; }
 .quote-toolbar { min-height:44px; display:flex; align-items:center; gap:7px; flex-wrap:nowrap; padding:6px 8px; background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); flex-shrink:0; }
 .quote-client-combo { position:relative; flex:1; min-width:220px; max-width:650px; }
@@ -958,7 +958,7 @@ select.ml-chip.m-owner.on { background-color:var(--accent); }
 .quote-history-amount { font-family:var(--mono); color:var(--green); font-size:12px; font-weight:600; }
 .quote-drawer-card { padding:10px 11px; background:var(--bg3); border:1px solid var(--border); border-radius:8px; margin-bottom:7px; }
 @media (max-width:768px){
-  #content.quote-mode { padding:6px 6px 8px; }
+  :is(#content,#contentUnder).quote-mode { padding:6px 6px 8px; }
   .quote-toolbar { min-height:42px; padding:5px 6px; gap:5px; }
   .quote-client-combo { min-width:0; }
   .quote-bound-pill { display:none; }
@@ -1452,7 +1452,7 @@ a { color:var(--accent); }
 .sec-tab { height:28px; padding:0 12px; border:0; border-radius:6px; font-size:13px; color:var(--text2); }
 .sec-tab:hover { color:var(--text); }
 .sec-tab.on { background:var(--bg2); color:var(--text); font-weight:500; border:0; box-shadow:var(--card-shadow); }
-#content { padding:10px 24px 24px; }
+:is(#content,#contentUnder) { padding:10px 24px 24px; }
 .action-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 
 /* 按鈕：主按鈕是墨色，其餘白底細框 */
@@ -1550,6 +1550,61 @@ input[type="checkbox"], input[type="radio"] { accent-color:var(--ink); }
 /* 登入 */
 #login-page { background:var(--bg); }
 .login-logo .logo-icon { display:none; }
+
+/* 內容區的邊距（有些頁面會用行內樣式改，這裡統一） */
+@media (min-width:769px) { :is(#content,#contentUnder):not(.quote-mode) { padding:10px 24px 24px !important; } }
+
+/* 客戶小視窗 */
+#cpSheet { position:fixed; inset:0; z-index:150; display:flex; justify-content:flex-end; }
+.cps-scrim { position:absolute; inset:0; background:rgba(24,24,27,.28); }
+.cps-panel { position:relative; margin:12px; width:min(780px, calc(100vw - 208px)); background:var(--bg); border-radius:12px; box-shadow:var(--shadow); display:flex; flex-direction:column; overflow:hidden; }
+#cpSheet :is(#content,#contentUnder) { flex:1; overflow-y:auto; padding:16px 20px 24px !important; }
+.cps-x { position:absolute; top:10px; right:10px; z-index:3; width:32px; height:32px; display:flex; align-items:center; justify-content:center; border:0; border-radius:8px; background:var(--bg2); color:var(--text2); cursor:pointer; box-shadow:var(--card-shadow); }
+.cps-x:hover { background:var(--bg4); color:var(--text); }
+#cpSheet .cp-grid { grid-template-columns:1fr; }
+#cpSheet .cp-head { padding-right:44px; }
+
+/* 開發看板、清單 */
+.col-accent { display:none; }
+.leads-list-table tr[class*="ct-"] td:first-child, .td-row[class*="ct-"], .m-row[class*="ct-"], .mc-row[class*="ct-"] { box-shadow:none; }
+.td-row[class*="ct-"] { background:none; }
+.cp-head[class*="ct-"] { border-left:1px solid var(--border); background:var(--bg2); }
+.lr-end { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.lr-end .btn { opacity:0; }
+tr:hover .lr-end .btn, .lr-end .btn:focus-visible { opacity:1; }
+
+/* 站會、週會 */
+.bd-card { border-radius:12px; box-shadow:var(--card-shadow); }
+.bd-k b, .bd-chip b { font-weight:600; }
+.bd-nav button { border-color:var(--border2); }
+.bd-tabs button { height:28px; padding:0 10px; border:1px solid var(--border2); border-radius:6px; background:var(--bg2); color:var(--text); font-size:13px; }
+.bd-tabs button.on { background:var(--accent-glow); border-color:var(--accent); color:var(--accent); }
+.bd-tabs button.on b { color:inherit; }
+.bd-mi { align-items:center; min-height:40px; padding:6px 0; }
+.bd-mi::before { display:none; }
+.bd-mi span { font-size:13px; }
+.bd-mi small { padding:0 8px; border-radius:6px; background:var(--bg3); color:var(--text2); font-size:12px; line-height:20px; }
+.bd-mi.bad small { border-radius:999px; background:var(--red-bg); color:var(--red); font-weight:500; }
+.bd-mi.warn small { border-radius:999px; background:var(--yellow-bg); color:var(--yellow); font-weight:500; }
+.bd-mi:hover span { text-decoration:none; }
+.bd-mi:hover { background:var(--bg3); }
+
+/* 手機 */
+#bottom-nav { background:var(--bg2); border-top:1px solid var(--border); }
+.bnav-item { color:var(--text2); transition:none; }
+.bnav-item.active { color:var(--text); font-weight:600; }
+.bnav-icon { font-size:0; height:22px; display:flex; align-items:center; }
+.bnav-icon svg.ic { width:22px; height:22px; }
+.bnav-label { font-size:11px; font-weight:inherit; }
+.bnav-big, html[data-theme="light"] .bnav-big { background:var(--ink); color:var(--ink-fg); box-shadow:0 4px 12px rgba(17,17,26,.18); }
+.bnav-big svg.ic { width:24px; height:24px; }
+@media (max-width:768px) {
+  #topbar { padding:10px 14px 6px; min-height:52px; }
+  #sectionTabs { order:9; flex:1 1 100%; overflow-x:auto; background:none; padding:0; gap:16px; border-radius:0; }
+  .sec-tab { height:36px; padding:0; border-radius:0; font-size:14px; }
+  .sec-tab.on { background:none; box-shadow:inset 0 -2px 0 var(--accent); }
+  .btn { min-height:36px; }
+}
 </style>
 <script>
 // 中文輸入（注音、拼音）選字中不觸發 oninput，選完字再觸發一次：避免畫面重畫把注音打斷
@@ -1677,6 +1732,7 @@ function toggleTheme(){var h=document.documentElement;var t=h.getAttribute('data
       <div id="sectionTabs"></div>
       <span style="flex:1"></span>
       <div id="topbarActions"></div>
+      <button class="btn btn-ghost btn-sm hide-desktop" onclick="openMoreMenu()" aria-label="更多"><svg class=ic><use href=#i-more></use></svg></button>
       <button class="btn btn-ghost btn-sm" onclick="openGlobalSearch()" title="搜尋（⌘K）" aria-label="搜尋"><svg class=ic><use href=#i-search></use></svg></button>
       <button class="btn btn-secondary tb-log" onclick="openQuickLogPicker()" title="記錄聯絡（N）">記錄</button>
     </div>
@@ -1749,6 +1805,7 @@ async function sfFetch(input, init) {
   const isWrite = method !== 'GET' && method !== 'HEAD' && SF_WRITE_TABLES.test(url);
   try {
     const res = await fetch(input, init);
+    if (isWrite && res.ok) window._sfDirty = true;
     if (isWrite && !res.ok) sfWriteFailed(res.status === 401 || res.status === 403 ? '登入過期或沒有權限' : '代碼 ' + res.status);
     return res;
   } catch (e) {
@@ -1968,11 +2025,65 @@ async function loadGlobalData() {
 
 // ── 新版介面共用：線條圖示 ──
 function IC(k) { return '<svg class="ic"><use href="#i-' + k + '"></use></svg>'; }
+
+// ── 客戶小視窗（電腦）：從清單、看板、Dashboard 點客戶，蓋在原本那頁上面，關掉回到原位 ──
+// 做法：原本那頁的容器先改名留在底下，小視窗裡放一個新的 #content，客戶頁照舊畫進去。
+function cpSheetOpen() {
+  if (isMobile()) return false;
+  if (document.getElementById('cpSheet')) return 'same';
+  const under = document.getElementById('content');
+  if (!under || !currentPage || currentPage === 'company' || !under.children.length || under.querySelector(':scope > .loading')) return false;   // 直接開連結、底下沒有頁面：照舊整頁
+  under.id = 'contentUnder';
+  window._sfDirty = false;
+  const w = document.createElement('div');
+  w.id = 'cpSheet';
+  w.innerHTML = '<div class="cps-scrim" onclick="cpSheetClose()"></div><div class="cps-panel" role="dialog" aria-label="客戶">'
+    + '<button type="button" class="cps-x" onclick="cpSheetClose()" aria-label="關閉">' + IC('x') + '</button><div id="content"></div></div>';
+  document.body.appendChild(w);
+  return 'new';
+}
+function cpSheetDrop() {   // 只收掉小視窗、把底下那頁還回來，不重畫
+  const w = document.getElementById('cpSheet');
+  if (!w) return false;
+  w.remove();
+  const u = document.getElementById('contentUnder'); if (u) u.id = 'content';
+  document.body.classList.remove('on-company');
+  return true;
+}
+function cpSheetAfterClose() {
+  const back = _cpBack, dirty = !!window._sfDirty;
+  if (!cpSheetDrop()) return;
+  currentPage = back;
+  if (dirty) cpSoftRefresh(back);   // 小視窗裡有改過東西，底下那頁才重抓
+}
+function cpSheetClose() {
+  if (!document.getElementById('cpSheet')) return;
+  if (/^#lead=/.test(location.hash) && history.state && history.state.sf > 0) { history.back(); return; }   // 跟瀏覽器「上一頁」走同一條路
+  try { history.replaceState(history.state, '', '#/' + _cpBack); } catch (e) {}
+  cpSheetAfterClose();
+}
+async function cpSoftRefresh(page) {
+  const c = document.getElementById('content'); if (!c) return;
+  const y = c.scrollTop, kb = document.getElementById('kanban-board'), x = kb ? kb.scrollLeft : 0;
+  const cols = kb ? Array.from(kb.querySelectorAll('.kanban-cards')).map(function (e) { return e.scrollTop; }) : [];
+  try { await renderPage(page); } catch (e) { return; }
+  if (currentPage !== page) return;
+  const c2 = document.getElementById('content'); if (c2) c2.scrollTop = y;
+  const kb2 = document.getElementById('kanban-board');
+  if (kb2) { kb2.scrollLeft = x; Array.from(kb2.querySelectorAll('.kanban-cards')).forEach(function (e, i) { if (cols[i]) e.scrollTop = cols[i]; }); }
+}
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || !document.getElementById('cpSheet')) return;
+  const m = document.getElementById('modalOverlay');
+  if ((m && m.style.display && m.style.display !== 'none') || document.querySelector('.ctag-pop')) return;   // 先關上面那層
+  cpSheetClose();
+}, true);
 // ── Navigation ──
 function isMobile() { return window.innerWidth <= 768; }
 const M_MAP = { today: 'mtoday', leadlist: 'mclients', accounts: 'mclients', contacts: 'mclients', performance: 'mme' };
 function navigate(page, opt) {
   window._ccbKeep = false;
+  cpSheetDrop();
   if (isMobile() && M_MAP[page]) page = M_MAP[page];
   if (!isMobile() && (page === 'mtoday' || page === 'today' || page === 'dashboard')) page = 'standup';
   if (!isMobile() && page === 'mclients') page = 'leadlist';
@@ -2004,7 +2115,7 @@ function markSection(page) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.querySelectorAll('.bnav-item').forEach(n => n.classList.remove('active'));
   const nav = document.getElementById('nav-' + sec.key); if (nav) nav.classList.add('active');
-  const bkey = (page === 'mme' || page === 'performance' || page === 'bonus') ? 'me' : (page === 'mtoday' || page === 'today') ? 'home' : (page === 'company' || page === 'leads') ? 'lists' : 'more';
+  const bkey = (page === 'mme' || page === 'performance' || page === 'bonus') ? 'me' : (page === 'mtoday' || page === 'today') ? 'home' : (page === 'company' || page === 'leads' || page === 'mclients') ? 'lists' : /^cc|^coldcall/.test(page) ? 'cc' : 'more';
   const bnav = document.getElementById('bnav-' + bkey); if (bnav) bnav.classList.add('active');
   document.getElementById('topbarTitle').textContent = page === 'company' ? '公司' : page === 'mclients' ? '客戶' : page === 'mtoday' ? '今天' : page === 'mme' ? '我的' : sec.label;
   const tabs = document.getElementById('sectionTabs');
@@ -6465,7 +6576,7 @@ async function renderLeads() {
       <button class="btn btn-secondary btn-sm" onclick="downloadImportTemplate()"><svg class=ic><use href=#i-copy></use></svg></button>
       <button class="btn btn-secondary btn-sm" onclick="importLeadsExcel()"><svg class=ic><use href=#i-dl></use></svg></button>
       <button class="btn btn-secondary btn-sm" onclick="exportLeadsExcel()"><svg class=ic><use href=#i-up></use></svg></button>
-      <button class="btn btn-primary btn-sm" onclick="openNewLeadModal()">＋ Lead</button>
+      <button class="btn btn-primary btn-sm" onclick="openNewLeadModal()">新增客戶</button>
     </div>
   `;
 
@@ -6668,7 +6779,6 @@ function renderLeadsList(searchStr) {
   if (!isLeadsPage()) return;
   if (searchStr === undefined) searchStr = '';
   const content = document.getElementById('content');
-  content.style.padding = '16px';
   content.style.overflowX = 'auto';
 
   // Build filter options
@@ -6722,7 +6832,7 @@ function renderLeadsList(searchStr) {
       <td style="font-size:12px;cursor:pointer" onclick="openSetNextContact('${l.id}','${l.next_contact_date||''}')">${(function(){const d=mlDue(l);return d.txt?'<span class="kc-due '+d.cls+'">'+d.txt.replace('','')+'</span>':'<span style=\'color:var(--text3);font-size:11px\'>設定</span>'})()}</td>
       <td onclick="event.stopPropagation()">${expChipHtml(l) || '<span style="color:var(--text3)">—</span>'}</td>
       <td onclick="event.stopPropagation()">${ownerSelectHtml(l)}</td>
-      <td style="font-size:11px;color:var(--text3)">${fmtDate(l.updated_at || l.created_at)}</td>
+      <td style="font-size:12px;color:var(--text3)"><span class="lr-end">${fmtDate(l.updated_at || l.created_at)}<button type="button" class="btn btn-ghost btn-sm" title="記錄" aria-label="記錄" onclick="event.stopPropagation();openQuickLog('${l.id}')">${IC('pencil')}</button></span></td>
     </tr>`;
   });
 
@@ -7732,7 +7842,8 @@ let _cpBack = 'leads';
 let _cpFilter = 'all', _cpTab = 'timeline';
 async function openCompany(leadId, opt) {
   if (!leadId) return;
-  histPush('#lead=' + leadId, opt);
+  const sheet = cpSheetOpen();   // 電腦：小視窗蓋在原本那頁上，不跳頁
+  histPush('#lead=' + leadId, sheet === 'same' ? { replace: true } : opt);
   if (currentPage !== 'company') _cpBack = currentPage && currentPage !== 'company' ? currentPage : 'leads';
   currentPage = 'company';
   document.body.classList.add('on-company');
@@ -7740,12 +7851,14 @@ async function openCompany(leadId, opt) {
   _cpFilter = 'all';
   _cpTab = 'timeline';
   setLeadHash(leadId);
+  if (!sheet) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.querySelectorAll('.bnav-item').forEach(n => n.classList.remove('active'));
   const nv = document.getElementById('nav-leads'); if (nv) nv.classList.add('active');
   const bn = document.getElementById('bnav-leads'); if (bn) bn.classList.add('active');
   markSection('company');
   document.getElementById('topbarActions').innerHTML = '<div class="action-bar"><button class="btn btn-ghost btn-sm" onclick="goBack()">← 返回</button></div>';
+  }
   const content = document.getElementById('content');
   content.classList.remove('quote-mode');
   content.innerHTML = '<div class="loading"><span class="dot-pulse">載入中</span></div>';
@@ -8225,6 +8338,7 @@ function goBack() {
 window.addEventListener('popstate', function () {
   if (!currentUser) return;
   if (document.getElementById('modalOverlay')?.style.display === 'flex' || document.getElementById('modalOverlay')?.style.display === 'block') closeModal();
+  if (document.getElementById('cpSheet')) { const p0 = location.hash.match(/^#\/([a-z]+)/); if (p0 && p0[1] === _cpBack) { cpSheetAfterClose(); return; } }
   const m = location.hash.match(/^#lead=([\w-]+)/);
   const p = location.hash.match(/^#\/([a-z]+)/);
   _histRouting = true;
@@ -12445,21 +12559,11 @@ db.auth.onAuthStateChange(async (event, session) => {
 </script>
 <!-- Bottom Nav (mobile) -->
 <div id="bottom-nav">
-  <div class="bnav-item" id="bnav-home" onclick="navigate('mtoday')">
-    <div class="bnav-icon"></div><div class="bnav-label">今天</div>
-  </div>
-  <div class="bnav-item" id="bnav-lists" onclick="navigate('leads')">
-    <div class="bnav-icon"></div><div class="bnav-label">看板</div>
-  </div>
-  <div class="bnav-item bnav-rec" onclick="onFabClick()" aria-label="記錄聯絡">
-    <div class="bnav-big"><svg class=ic><use href=#i-mic></use></svg></div>
-  </div>
-  <div class="bnav-item" id="bnav-me" onclick="navigate('mme')">
-    <div class="bnav-icon"><svg class=ic><use href=#i-chart></use></svg></div><div class="bnav-label">我的</div>
-  </div>
-  <div class="bnav-item" id="bnav-more" onclick="openMoreMenu()">
-    <div class="bnav-icon">⋯</div><div class="bnav-label">更多</div>
-  </div>
+  <div class="bnav-item" id="bnav-home" onclick="navigate('mtoday')"><div class="bnav-icon"><svg class=ic><use href=#i-cal></use></svg></div><div class="bnav-label">今天</div></div>
+  <div class="bnav-item" id="bnav-lists" onclick="navigate('mclients')"><div class="bnav-icon"><svg class=ic><use href=#i-users></use></svg></div><div class="bnav-label">客戶</div></div>
+  <div class="bnav-item bnav-rec" onclick="onFabClick()" aria-label="記錄聯絡"><div class="bnav-big"><svg class=ic><use href=#i-mic></use></svg></div></div>
+  <div class="bnav-item" id="bnav-cc" onclick="navigate('ccboard')"><div class="bnav-icon"><svg class=ic><use href=#i-phone></use></svg></div><div class="bnav-label">陌開</div></div>
+  <div class="bnav-item" id="bnav-me" onclick="navigate('mme')"><div class="bnav-icon"><svg class=ic><use href=#i-chart></use></svg></div><div class="bnav-label">我的</div></div>
 </div>
 <button id="fab" onclick="onFabClick()" aria-label="記錄聯絡" style="display:none !important"><svg class=ic><use href=#i-doc></use></svg></button>
 </body>
