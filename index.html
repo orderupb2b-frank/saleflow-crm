@@ -6840,7 +6840,8 @@ function dealThings(contracts) {
 }
 function thingsFin(things) {
   const cnt = function (k) { return things.filter(function (t) { return t.kind === k; }).length; };
-  return { monthly: things.reduce(function (n, t) { return n + ((!t.end || t.days >= 0) ? (Number(t.monthly) || 0) : 0); }, 0), sites: cnt('站台'), customs: cnt('客製') };
+  const sum = function (live) { return things.reduce(function (n, t) { return n + (((!t.end || t.days >= 0) === live) ? (Number(t.monthly) || 0) : 0); }, 0); };
+  return { monthly: sum(true), ended: sum(false), sites: cnt('站台'), customs: cnt('客製') };
 }
 function thingsBrief(f) { return (f.sites ? f.sites + ' 站台・' : '') + (f.customs ? f.customs + ' 客製・' : ''); }
 // 成交單表單：月費欄只放站台月費（客製的維運費在明細那一項）
@@ -6882,7 +6883,7 @@ function thingsCardHtml(acc, contracts) {
   const pays = [];
   (contracts || []).forEach(function (c) {
     const li = dealInstallments(c);
-    li.forEach(function (p, i) { if (p.paid_date || Number(p.amount) > 0) pays.push({ c: c, p: p, i: i, n: li.length }); });   // 0 元又沒收的（作廢單）不列
+    li.forEach(function (p, i) { if (Number(p.amount) > 0 || instPaidAmt(p) > 0) pays.push({ c: c, p: p, i: i, n: li.length }); });   // 0 元的（作廢單、還沒訂總額的）不列
   });
   const open = pays.filter(function (x) { return !x.p.paid_date; }).sort(function (a, b) { return String(a.p.due_date || '9').localeCompare(String(b.p.due_date || '9')); });
   const done = pays.filter(function (x) { return x.p.paid_date; }).sort(function (a, b) { return String(b.p.paid_date).localeCompare(String(a.p.paid_date)); });
@@ -6915,7 +6916,7 @@ function acctFin(contracts) {
     }
   });
   f.unpaid = Math.max(0, f.total - f.paid);
-  const tf = thingsFin(dealThings(contracts)); f.monthly = tf.monthly; f.sites = tf.sites; f.customs = tf.customs;
+  const tf = thingsFin(dealThings(contracts)); f.monthly = tf.monthly; f.monthlyEnded = tf.ended; f.sites = tf.sites; f.customs = tf.customs;
   const nr = pickNextRenewal(contracts || []);
   f.renewDate = nr ? nr.end_date : '';
   f.renewDays = nr ? daysUntil(nr.end_date) : null;
@@ -7743,7 +7744,7 @@ function companyDealsCardHtml(acc, contracts) {
   return '<div class="cp-card">'
     + '<div class="cp-card-h"><div class="cp-card-t">💰 合約與收款</div><button class="btn btn-primary btn-sm" onclick="startDealFromQuote(\'' + acc.lead_id + '\')">✅ 報價成交</button></div>'
     + '<div class="fin-grid">'
-    +   stat('每月', f.monthly ? '$' + fmtNum(f.monthly) : '—', f.monthly ? '未稅／月' : '成交單未填月費')
+    +   stat('每月', f.monthly ? '$' + fmtNum(f.monthly) : '—', f.monthly ? '未稅／月' : f.monthlyEnded ? '合約到期了' : '成交單未填月費')
     +   stat('已收', '$' + fmtNum(f.paid), '合約總額 $' + fmtNum(f.total), f.total > 0 && f.paid >= f.total ? 'var(--green)' : '')
     +   stat('未收', '$' + fmtNum(f.unpaid), np ? '下期 ' + esc(np.due_date || '—') + (npd != null && npd < 0 ? '（逾期）' : '') : '已收齊', np && npd != null && npd < 0 ? 'var(--red)' : '')
     +   stat('最近到期', f.renewDate ? esc(f.renewDate) : '—', f.renewDate ? (f.renewDays < 0 ? '已過期 ' + (-f.renewDays) + ' 天' : '剩 ' + f.renewDays + ' 天') + (f.start ? '・合約自 ' + esc(f.start) : '') : '成交單未填到期日', f.renewDate && f.renewDays < 0 ? 'var(--red)' : (f.renewDate && f.renewDays <= f.renewWarn ? 'var(--yellow)' : ''))
