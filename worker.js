@@ -5,6 +5,8 @@
 //   /openapi.json  GPT Actions 的規格檔
 // 不需要 Supabase service_role key：所有資料存取都以「登入的那位業務」身分進行。
 
+import puppeteer from '@cloudflare/puppeteer';
+
 const TZ_OFFSET_MS = 8 * 3600 * 1000; // Asia/Taipei
 const BLOCKED_STAGES = ['結案', '簽約進件']; // 這兩個階段有後續流程（結案原因、轉客戶），只能在 CRM 裡操作
 const INACTIVE_STAGES = ['結案', '暫停', '等待'];
@@ -32,6 +34,24 @@ export default {
 };
 
 // ───────────────────────── helpers ─────────────────────────
+// 報價單 PDF：用 Cloudflare Browser Rendering 把報價單轉成 PDF（文字可選、檔案小）
+async function quotePdf(ctx) {
+  if (!ctx.env.BROWSER) throw new HttpError(501, 'PDF 服務還沒開啟');
+  let body;
+  try { body = await ctx.request.json(); } catch (e) { throw new HttpError(400, '內容格式不正確'); }
+  const htmlStr = String((body && body.html) || '');
+  if (!htmlStr || htmlStr.length > 8000000) throw new HttpError(400, '報價內容不正確');
+  const browser = await puppeteer.launch(ctx.env.BROWSER);
+  try {
+    const page = await browser.newPage();
+    await page.setContent(htmlStr, { waitUntil: 'networkidle0', timeout: 30000 });
+    await page.evaluate(() => document.fonts && document.fonts.ready);
+    const pdf = await page.pdf({ printBackground: true, preferCSSPageSize: true });
+    return new Response(pdf, { headers: Object.assign({ 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' }, cors()) });
+  } finally {
+    await browser.close();
+  }
+}
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const cors = () => ({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Client', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS' });
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors() } });
@@ -162,6 +182,7 @@ async function api(request, env, url, ectx) {
   const m = request.method;
   let mm;
   if (m === 'GET' && path === '/api/me') return json(await apiMe(ctx));
+  if (m === 'POST' && path === '/api/quote/pdf') return await quotePdf(ctx);
   if (m === 'GET' && path === '/api/leads') return json(await searchLeads(ctx));
   if (m === 'POST' && path === '/api/leads') return json(await createLead(ctx, await readBody(request)));
   if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})$/)) && m === 'GET') return json(await getLead(ctx, mm[1]));
