@@ -1234,7 +1234,7 @@ const RULE = Object.fromEntries(ATTN_RULES.map(r => [r.key, r]));
 const BOARD_NOTES = {
   new: '前一個工作天分給這位業務的名單（陌開轉入不算），到現在有沒有聯絡',
   cold: '前一個工作天的陌開撥打數／當天目標；下面是這週累計／這週目標',
-  due: '下次聯絡日在那天或更早的進行中名單，那天有沒有活動紀錄',
+  due: '說好要聯絡的日子（下次聯絡日）到了或過了，那天有沒有留紀錄。聯絡了就記一筆並排下一步；改天就改日期；沒下文就移到等待或結案',
   attn: '依「要關注」規則，現在掛著的名單',
   acts: '那天對客戶的活動（電話、Email、拜訪、Demo…，不含內部備註與陌開電話）'
 };
@@ -1336,6 +1336,24 @@ async function standupReport({ db, url }) {
     if (nd && nd <= D) due.push({ l, nd });
   }
   const touchedD = new Set(actsD.map(a => a.lead_id));
+  // 到期項目：補上「說好要做什麼」（下一步）和上次紀錄，讓清單看得懂
+  const dueIds = [...new Set(due.map(x => x.l.id))];
+  let dueNotes = [];
+  if (dueIds.length) { try { dueNotes = await getAll(db, `activities?select=lead_id,content,created_at,type&type=eq.note&lead_id=in.(${dueIds.join(',')})&created_at=gte.${since}&order=created_at.desc`); } catch (e) {} }
+  const dueSet = new Set(dueIds), stepOf = new Map(), lastOf = new Map();
+  const STEP_RE = [/→\s*下一步[^：:\n]*[：:]\s*([^\n]+)/, /^【等待】下次\s*[\d\/]+[：:]\s*([^\n]+)/, /^【改期】[^：:\n]*[：:]\s*([^\n]+)/];
+  for (const a of actsAll) if (dueSet.has(a.lead_id)) lastOf.set(a.lead_id, a);
+  const pool = dueNotes.concat(actsAll.filter(a => dueSet.has(a.lead_id))).sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at));
+  for (const a of pool) {
+    if (stepOf.has(a.lead_id)) continue;
+    const c = String(a.content || '');
+    for (const re of STEP_RE) { const m = c.match(re); if (m) { stepOf.set(a.lead_id, { t: m[1].trim().slice(0, 60), at: a.created_at }); break; } }
+  }
+  const dueInfo = id => {
+    const st = stepOf.get(id), la = lastOf.get(id);
+    const step = st && (!la || Date.parse(st.at) >= Date.parse(la.created_at) - 60000) ? st.t : null;
+    return { step, last: la ? { d: toTW(la.created_at).slice(5, 10).replace('-', '/'), t: brief(String(la.content || '').replace(/\s+/g, ' ')).slice(0, 40) } : null };
+  };
   // 陌開：這週目標用週報算（含累積、成交免、Demo 減量），當天的自己算
   const ww = L.users.some(u => u.cold_daily) ? await dailyReport({ db, url: new URL('http://x/?mode=week&weeks=' + Math.min(12, Math.floor((Date.parse(weekStartOf(today)) - Date.parse(wsD)) / 6048e5) + 1)) }) : { reps: [] };
   const CONN = new Set(['interested', 'callback', 'sent']);
@@ -1346,7 +1364,7 @@ async function standupReport({ db, url }) {
       const f = firstActs.find(a => a.lead_id === e.lead_id && Date.parse(a.created_at) >= Date.parse(e.at) - 60e3);
       return { id: e.lead_id, name: nameOf(e.lead_id), at: toTW(e.at), contacted: !!f, hours: f ? Math.round((Date.parse(f.created_at) - Date.parse(e.at)) / 36e5 * 10) / 10 : null };
     });
-    const myDue = due.filter(x => x.l.user_id === u.id).map(x => ({ id: x.l.id, name: x.l.name, stage: S[x.l.stage_id] || '', date: x.nd, done: touchedD.has(x.l.id) }));
+    const myDue = due.filter(x => x.l.user_id === u.id).map(x => Object.assign({ id: x.l.id, name: x.l.name, stage: S[x.l.stage_id] || '', date: x.nd, done: touchedD.has(x.l.id) }, dueInfo(x.l.id)));
     const myActs = actsD.filter(a => a.user_id === u.id && a.lead_id).map(a => ({ id: a.lead_id, name: nameOf(a.lead_id), type: a.type, label: ACT_LABEL[a.type] || a.type, time: toTW(a.created_at).slice(11), content: brief(a.content) }));
     const myAttn = attn.filter(x => x.owner_id === u.id);
     const wr = ww.reps.find(r => r.user_id === u.id), wDay = wr && wr.days.find(x => x.day === wsD);

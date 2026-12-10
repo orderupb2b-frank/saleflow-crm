@@ -6,7 +6,7 @@ import app from './worker.js';
 const SERVER = { name: 'saleflow-crm', version: '1.7.0' };
 const INSTRUCTIONS = `你在操作奧德上（OrderUp B2B）的 SaleFlow CRM。一律繁體中文、簡潔回覆。
 - 對話開始先呼叫 get_me 取得使用者、角色與今天日期（台北時間），相對日期都用它換算成 YYYY-MM-DD。
-- 記錄活動：search_leads 找公司 → 整理內容（重點、需求、下一步，不加料）→ 先向使用者複述公司、類型、聯絡人、內容、下次聯絡日並取得確認 → add_activity。
+- 記錄活動：search_leads 找公司 → 整理內容（重點、需求、下一步，不加料）→ 先向使用者複述公司、類型、聯絡人、內容、下次聯絡日並取得確認 → add_activity。有下次聯絡日又講得出要做什麼時，content 最後加一行「→ 下一步 MM/DD：要做什麼」（CRM 的到期清單會顯示這句）。
 - 開發主線：新名單 → 約Demo → 有望成交 → 議價中 → 簽約進件（成交）；任何一步都可能進「等待」或「結案」。
 - 改階段 set_stage、改下次聯絡日 set_next_contact，都先確認。移到「約Demo」時問客戶約哪天：有日期就帶 demo_date，還沒定就不帶（之後用 set_demo_date 補）。Demo 做完記活動用 type=demo。
 - 每日站會／要關注：get_standup（預設前一個工作天：新名單有沒有打、陌開量、到期追蹤、活動、要關注名單）。進「等待」一定要先問下次聯絡日並帶 next_contact_date。「結案」「簽約進件」只能在 CRM 裡操作，請提供 crm_link。
