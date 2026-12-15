@@ -2127,7 +2127,7 @@ function cpSheetOpen() {
   if (isMobile()) return false;
   if (document.getElementById('cpSheet')) return 'same';
   const under = document.getElementById('content');
-  if (!under || !currentPage || currentPage === 'company' || !under.children.length || under.querySelector(':scope > .loading')) return false;   // 直接開連結、底下沒有頁面：照舊整頁
+  if (!under || !currentPage || currentPage === 'company' || currentPage === 'quotes' || under.querySelector('iframe') || !under.children.length || under.querySelector(':scope > .loading')) return false;   // 報價頁（裡面有報價工具）要真的離開，不能蓋小視窗，否則報價會變成「臨時報價」沒存   // 直接開連結、底下沒有頁面：照舊整頁
   under.id = 'contentUnder';
   window._sfDirty = false;
   const w = document.createElement('div');
