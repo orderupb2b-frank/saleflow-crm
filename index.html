@@ -3254,7 +3254,7 @@ function ccPickOutcome(key, card) {
   if (key === 'callback' || key === 'sent' || key === 'no_answer' || key === 'gatekeeper') {
     const def = o.askNext || o.autoNext || 1;
     let chips = '';
-    [[1, '明天'], [3, '3 天後'], [7, '1 週後'], [14, '2 週後'], [30, '1 個月後']].forEach(function (p) {
+    [[0, '今天晚點'], [1, '明天'], [3, '3 天後'], [7, '1 週後'], [14, '2 週後'], [30, '1 個月後']].forEach(function (p) {
       chips += '<button type="button" class="df-chip' + (p[0] === def ? ' on' : '') + '" onclick="ccSetNext(' + p[0] + ',this)">' + p[1] + '</button>';
     });
     extra = '<div class="form-group"><label class="form-label">' + (key === 'sent' ? '什麼時候追蹤？' : '下次什麼時候再打？') + '</label>'
@@ -3981,7 +3981,7 @@ async function ccbSearchRun() {
 function ccbChip(label, v, on, fn) { return '<button type="button" class="df-chip' + (on ? ' on' : '') + '" data-v="' + v + '" onclick="' + fn + '(this)">' + label + '</button>'; }
 function ccbPick(btn) { btn.parentElement.querySelectorAll('.df-chip').forEach(function (b) { b.classList.toggle('on', b === btn); }); const d = document.getElementById('ccbDate'); if (d) { d.style.display = btn.dataset.v === 'pick' ? '' : 'none'; if (btn.dataset.v !== 'pick') d.value = addDaysStr(nowDateStr(), parseInt(btn.dataset.v, 10)); else d.focus(); } }
 function ccbAskCallback(c, sent) {
-  const opts = sent ? [[3, '3 天後'], [1, '明天'], [7, '下週'], ['pick', '指定']] : [[1, '明天'], [2, '後天'], [7, '下週'], [30, '下月'], ['pick', '指定']];
+  const opts = sent ? [[3, '3 天後'], [0, '今天晚點'], [1, '明天'], [7, '下週'], ['pick', '指定']] : [[1, '明天'], [0, '今天晚點'], [2, '後天'], [7, '下週'], [30, '下月'], ['pick', '指定']];
   const chips = opts.map(function (x, i) { return ccbChip(x[1], x[0], i === 0, 'ccbPick'); }).join('');
   openModal((sent ? '已傳資料：' : '再聯絡：') + (c.company || ''), ''
     + '<div class="form-group"><label class="form-label">' + (sent ? '什麼時候追蹤' : '什麼時候再打') + '</label><div id="ccbWhen" style="display:flex;gap:6px;flex-wrap:wrap">' + chips + '</div><input class="form-input" id="ccbDate" type="date" style="display:none;margin-top:8px" value="' + addDaysStr(nowDateStr(), opts[0][0]) + '"></div>'
@@ -6118,7 +6118,7 @@ function nsLine(dateStr, text) { text = String(text || '').trim(); return text &
 function wqNextCard(l) {
   const k = getStageKey(l.stage_id);
   if (k === '結案' || k === '簽約進件') return '';
-  const id = l.id, chips = [[1, '明天'], [3, '3 天後'], [7, '下週'], [14, '2 週後']].map(function (c) { return '<button type="button" class="df-chip" onclick="wqResched(' + c[0] + ')">' + c[1] + '</button>'; }).join('');
+  const id = l.id, chips = [[0, '今天晚點'], [1, '明天'], [3, '3 天後'], [7, '下週'], [14, '2 週後']].map(function (c) { return '<button type="button" class="df-chip" onclick="wqResched(' + c[0] + ')">' + c[1] + '</button>'; }).join('');
   if (!l.next_contact_date) {
     return '<div class="wq-next"><div class="wq-next-h"><b>下一步</b><span>還沒排</span></div><div class="wq-next-a" style="margin-top:8px"><span class="wq-next-l" style="margin-left:0">排在</span>' + chips + '</div></div>';
   }
@@ -8893,7 +8893,7 @@ async function renderDrawerActivities(leadId) {
 
 // ════════ 記錄聯絡（三下完成：結果、一句話、下次） ════════
 const QL_RESULTS = [['call', '接通'], ['missed', '沒接'], ['visit', '拜訪'], ['demo', 'Demo'], ['msg', '訊息']];
-const QL_NEXT = [[1, '明天'], [3, '3 天'], [7, '下週'], [14, '2 週'], ['pick', '選日期'], [null, '不用']];
+const QL_NEXT = [[0, '今天晚點'], [1, '明天'], [3, '3 天'], [7, '下週'], [14, '2 週'], ['pick', '選日期'], [null, '不用']];
 let _ql = null;
 function qlStageAfter(lead, result) {
   const order = stagesData.map(function (s) { return s.name; });
@@ -8950,7 +8950,7 @@ function qlAutoPick(text) {
   }
   if (!_ql.touchedNext) {
     let n = null;
-    if (/明天|明日/.test(t)) n = 1; else if (/後天|三天|3天|3 天/.test(t)) n = 3; else if (/下週|下星期|下禮拜|一週後|一周後/.test(t)) n = 7; else if (/兩週|二週|2週|2 週|兩星期|兩禮拜/.test(t)) n = 14; else if (/不用|不必|結案|沒興趣/.test(t)) n = 'null';
+    if (/晚點|晚一點|等一下|待會|今天下午|今晚|今天晚上/.test(t)) n = 0; else if (/明天|明日/.test(t)) n = 1; else if (/後天|三天|3天|3 天/.test(t)) n = 3; else if (/下週|下星期|下禮拜|一週後|一周後/.test(t)) n = 7; else if (/兩週|二週|2週|2 週|兩星期|兩禮拜/.test(t)) n = 14; else if (/不用|不必|結案|沒興趣/.test(t)) n = 'null';
     if (n !== null && String(n) !== String(_ql.next)) { const tr = _ql.touchedNext; qlSet('next', String(n)); _ql.touchedNext = tr; }
   }
 }
@@ -9064,6 +9064,7 @@ async function openAddActivity(leadId) {
     <div class="form-group" style="background:var(--accent-glow);padding:10px;border-radius:8px">
       <label class="form-label">下一步：什麼時候、要做什麼？</label>
       <div id="actNextChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <button type="button" class="df-chip" onclick="setActNext(0,this)">今天晚點</button>
         <button type="button" class="df-chip" onclick="setActNext(1,this)">明天</button>
         <button type="button" class="df-chip" onclick="setActNext(3,this)">3 天後</button>
         <button type="button" class="df-chip" onclick="setActNext(7,this)">1 週後</button>
