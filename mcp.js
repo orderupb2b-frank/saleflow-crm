@@ -3,7 +3,7 @@
 // 其他路徑原樣交給 worker.js。工具一律轉呼叫既有的 /api，權限與邏輯完全共用。
 import app from './worker.js';
 
-const SERVER = { name: 'saleflow-crm', version: '1.7.0' };
+const SERVER = { name: 'saleflow-crm', version: '1.8.0' };
 const INSTRUCTIONS = `你在操作奧德上（OrderUp B2B）的 SaleFlow CRM。一律繁體中文、簡潔回覆。
 - 對話開始先呼叫 get_me 取得使用者、角色與今天日期（台北時間），相對日期都用它換算成 YYYY-MM-DD。
 - 記錄活動：search_leads 找公司 → 整理內容（重點、需求、下一步，不加料）→ 先向使用者複述公司、類型、聯絡人、內容、下次聯絡日並取得確認 → add_activity。有下次聯絡日又講得出要做什麼時，content 最後加一行「→ 下一步 MM/DD：要做什麼」（CRM 的到期清單會顯示這句）。
@@ -23,6 +23,7 @@ const INSTRUCTIONS = `你在操作奧德上（OrderUp B2B）的 SaleFlow CRM。�
 - 回簽報價單／合約檔：使用者傳 PDF 或照片 → search_leads 找公司 → 已有這張報價的成交單就直接 attach_deal_file 歸檔；還沒有的，用 record_deal 建單，file 帶同一個檔案、quote_no 帶檔案上的報價編號，金額會自動照報價單算，不用自己填 items。成交只能從 CRM 裡的報價單轉，也一定要有回簽檔；兩者缺一就請使用者補，不要硬建。
 - 找名單／挖信箱時：拿到候選公司先用 check_duplicates 一次比對（公司名、電話、Email、統編都可以帶），回報哪些已經在 CRM（是誰的、什麼狀態）、哪些全新。要在外部自己去重時用 export_names 撈全部名單（看 next_offset 分頁）。
 - 把新名單丟進陌開：import_cold_calls 先不帶 confirm 看預覽（會自動跳過已存在的），跟使用者確認後再帶 confirm=true。預設進公海；使用者說要給自己才設 assign_to_me。
+- 產品開發看板（給工程師 Jack 的需求）：問「現在在做什麼／接下來做什麼」用 list_dev_items；要開需求、改狀態或排順序用 save_dev_item。狀態：待排 → 下一個（上限 5）→ 開發中（上限 2）→ 測試站 → 已上線，另有暫緩。新需求預設進「待排」，要排到最前面帶 position=1。寫入前先複述標題、狀態、類型並確認。
 - 只根據工具回傳資料回答，不捏造；沒有刪除功能。`;
 
 const T = (name, description, properties = {}, required = [], readOnly = true, meta) => ({
@@ -107,6 +108,13 @@ const TOOLS = [
     confirm: { type: 'boolean', description: '使用者確認後才設 true' }
   }, ['items'], false),
   T('get_weekly_review', '業務週會資料（週六到週五）：整體新增線索與來源、分配、成交公司與方案、結案原因、進行中名單分布；各業務的陌開（目標／打了／轉成／結束與原因）、分配名單結果、各階段名單與該盯的事、系統挑出的需要關注名單（含原因）、產業分布、跟前一週比較（kpi.prev）、這週與近 12 週轉換率、首次聯絡速度，以及當週活動紀錄內容', { week_start: S('該週任一天 YYYY-MM-DD（會自動對到週六）；省略＝上一個完整週') }),
+  T('list_dev_items', '產品開發看板：工程師（Jack）正在做什麼、接下來做什麼與順序。預設回傳 開發中、測試站、下一個、待排 與最近 14 天上線的；order 是該欄的先後', { status: S('只看某幾欄，逗號分隔：待排、下一個、開發中、測試站、已上線、暫緩（選填）'), q: S('關鍵字（選填）') }),
+  T('save_dev_item', '新增或修改產品開發看板的一張卡（給 id 是修改，不給是新增）。可改狀態與順序', {
+    id: S('卡片 id（修改時給，list_dev_items 取得）'), title: S('要做什麼，一句話'), status: S('狀態', { enum: ['待排', '下一個', '開發中', '測試站', '已上線', '暫緩'] }),
+    kind: S('類型', { enum: ['新功能', '優化', 'Bug', '客製', '內部'] }), client: S('哪家客戶要的（選填）'), area: S('分類，例如 AI 辨識／下單、購物車／訂單、活動／優惠、LINE（選填）'),
+    detail: S('說明：背景、怎樣算做完'), source: S('使用者的原話（選填）'), source_date: S('提出日期 YYYY-MM-DD'), link: S('原型或參考連結'), release: S('上線版本，例如 v1.43.0'),
+    position: { type: 'integer', description: '放在該欄第幾個（1＝最上面）；省略＝換欄時排最後、不換欄就不動' }
+  }, [], false),
   T('get_attention_report', '需要關注的案子：逾期未追、長期沒更新的進行中案子', { stale_days: { type: 'integer', description: '幾天沒動算停滯，預設 30' }, owner })
 ];
 const qs = (a, keys) => { const p = new URLSearchParams(); for (const k of keys) if (a[k] !== undefined && a[k] !== null && a[k] !== '') p.set(k, String(a[k])); const s = p.toString(); return s ? '?' + s : ''; };
@@ -140,7 +148,9 @@ const ROUTES = {
   get_weekly_review: a => ['GET', '/api/report/weekly' + qs({ ...a, detail: 1 }, ['week_start', 'detail'])],
   check_duplicates: a => ['POST', '/api/dedupe', pick(a, ['items', 'text'])],
   export_names: a => ['GET', '/api/names' + qs(a, ['source', 'offset', 'limit'])],
-  import_cold_calls: a => ['POST', '/api/cold-calls', pick(a, ['items', 'batch', 'source', 'assign_to_me', 'confirm'])]
+  import_cold_calls: a => ['POST', '/api/cold-calls', pick(a, ['items', 'batch', 'source', 'assign_to_me', 'confirm'])],
+  list_dev_items: a => ['GET', '/api/dev' + qs(a, ['status', 'q'])],
+  save_dev_item: a => ['POST', '/api/dev', pick(a, ['id', 'title', 'status', 'kind', 'client', 'area', 'detail', 'source', 'source_date', 'link', 'release', 'position'])]
 };
 
 const J = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id', ...h } });

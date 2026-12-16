@@ -209,6 +209,8 @@ async function api(request, env, url, ectx) {
   if (m === 'POST' && path === '/api/dedupe') return json(await checkDuplicates(ctx, await readBody(request)));
   if (m === 'GET' && path === '/api/names') return json(await exportNames(ctx));
   if (m === 'POST' && path === '/api/cold-calls') return json(await importColdCalls(ctx, await readBody(request)));
+  if (m === 'GET' && path === '/api/dev') return json(await listDev(ctx));
+  if (m === 'POST' && path === '/api/dev') return json(await saveDev(ctx, await readBody(request)));
   if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})\/deals$/)) && m === 'GET') return json(await getDeals(ctx, mm[1]));
   if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})\/deals$/)) && m === 'POST') return json(await recordDeal(ctx, mm[1], await readBody(request)));
   if ((mm = path.match(/^\/api\/deals\/([0-9a-f-]{36})$/)) && m === 'PATCH') return json(await updateDeal(ctx, mm[1], await readBody(request)));
@@ -680,6 +682,52 @@ async function setStar(ctx, leadId, b) {
   const link = url.origin + '/#lead=' + leadId;
   // 單獨標記不發 Discord；只有分派時一起標才會在分派通知裡註明
   return { ok: true, lead: lead.name, owner: lead.user_name || null, starred: on, note: note || null, crm_link: link };
+}
+
+// ───────── 產品開發看板（給 Frank／Jack／AI 讀寫） ─────────
+const DEV_STATUS = ['待排', '下一個', '開發中', '測試站', '已上線', '暫緩'];
+const DEV_KINDS = ['新功能', '優化', 'Bug', '客製', '內部'];
+const devView = (it, i) => ({ id: it.id, order: i + 1, title: it.title, status: it.status, kind: it.kind, client: it.client, area: it.area, detail: it.detail, source: it.source, source_date: it.source_date, link: it.link, release: it.release, since: String(it.status_at || '').slice(0, 10), days_in_status: it.status_at ? Math.floor((Date.now() - new Date(it.status_at).getTime()) / 864e5) : null });
+async function listDev(ctx) {
+  const { db, url } = ctx;
+  const q = url.searchParams;
+  const want = (q.get('status') || '').split(',').map(s => s.trim()).filter(Boolean);
+  const kw = (q.get('q') || '').trim().toLowerCase();
+  const rows = await db.get('dev_items?select=*&order=rank.asc');
+  const by = {};
+  for (const st of DEV_STATUS) {
+    let arr = rows.filter(r => r.status === st);
+    if (st === '已上線') arr.sort((a, b) => String(b.status_at).localeCompare(String(a.status_at)));
+    by[st] = arr.map(devView);
+  }
+  let out = {};
+  const sts = want.length ? want : ['開發中', '測試站', '下一個', '待排'];
+  for (const st of sts) if (by[st]) out[st] = kw ? by[st].filter(r => (r.title + ' ' + (r.client || '') + ' ' + (r.detail || '')).toLowerCase().includes(kw)) : by[st];
+  if (!want.length) out['最近上線'] = by['已上線'].filter(r => r.days_in_status != null && r.days_in_status <= 14);
+  return { counts: Object.fromEntries(DEV_STATUS.map(s => [s, by[s].length])), limits: { '下一個': 5, '開發中': 2 }, items: out, board_link: url.origin + '/#/devboard' };
+}
+async function saveDev(ctx, b) {
+  const { db, url } = ctx;
+  const row = {};
+  for (const k of ['title', 'detail', 'client', 'area', 'source', 'source_date', 'link', 'release']) if (b[k] !== undefined) row[k] = b[k] === '' ? null : String(b[k]);
+  if (b.kind !== undefined) { if (!DEV_KINDS.includes(b.kind)) throw new HttpError(400, 'kind 只能是：' + DEV_KINDS.join('、')); row.kind = b.kind; }
+  if (b.status !== undefined && !DEV_STATUS.includes(b.status)) throw new HttpError(400, 'status 只能是：' + DEV_STATUS.join('、'));
+  const id = b.id && /^[0-9a-f-]{36}$/.test(b.id) ? b.id : null;
+  const cur = id ? (await db.get(`dev_items?id=eq.${id}&select=*`))?.[0] : null;
+  if (id && !cur) throw new HttpError(404, '找不到這個開發項目');
+  if (!id && !row.title) throw new HttpError(400, '新增要有 title');
+  const status = b.status || cur?.status || '待排';
+  row.status = status;
+  // 換欄或新增：預設排該欄最後；position=1 代表放最上面
+  if (!cur || cur.status !== status || b.position) {
+    const col = (await db.get(`dev_items?status=eq.${encodeURIComponent(status)}&select=id,rank&order=rank.asc`)).filter(r => r.id !== id);
+    const pos = Math.max(1, Math.min(parseInt(b.position, 10) || col.length + 1, col.length + 1));
+    const prev = col[pos - 2], next = col[pos - 1];
+    row.rank = !prev && !next ? 1000 : !prev ? next.rank - 1000 : !next ? prev.rank + 1000 : (prev.rank + next.rank) / 2;
+  }
+  const saved = cur ? (await db.update('dev_items', `id=eq.${id}`, row))?.[0] : await db.insert('dev_items', row);
+  if (!saved) throw new HttpError(403, '沒有存到（權限不足）');
+  return { ok: true, created: !cur, item: devView(saved, 0), board_link: url.origin + '/#/devboard' };
 }
 
 // ───────── 成交後：導入階段 ─────────

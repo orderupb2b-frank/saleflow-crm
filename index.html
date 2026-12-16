@@ -513,6 +513,40 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .onb-card .oc-meta { display:flex; justify-content:space-between; gap:6px; font-size:11px; color:var(--text3); margin-top:4px; }
 .onb-card .oc-days.stuck { color:var(--red); font-weight:600; }
 .onb-card select { margin-top:8px; width:100%; }
+/* ── 產品開發看板 ── */
+.dev-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+.dev-q { width:200px; height:32px; }
+.dev-sel { width:auto; height:32px; font-size:12.5px; padding:3px 8px; }
+.dev-hint { font-size:11.5px; color:var(--text3); margin-left:auto; }
+.dev-board { display:flex; gap:8px; overflow-x:auto; padding-bottom:12px; align-items:flex-start; }
+.dev-board .kanban-col { flex:1 1 0; min-width:190px; width:auto; max-height:calc(100vh - 170px); }
+.dev-board .kanban-cards { padding:6px; }
+.kanban-col-count.dev-over { background:var(--red-bg); color:var(--red); font-weight:600; }
+.dev-card { cursor:pointer; padding:9px 10px; }
+.dev-board .dev-card { cursor:grab; }
+.dev-top { display:flex; gap:6px; align-items:flex-start; }
+.dev-no { flex:none; font-family:var(--mono); font-size:11.5px; color:var(--text3); min-width:14px; line-height:18px; }
+.dev-title { font-size:12.5px; font-weight:500; line-height:18px; }
+.dev-meta { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-top:6px; font-size:11px; color:var(--text3); }
+.dev-meta .badge { font-size:10.5px; padding:1px 7px; }
+.dev-foot { margin-left:auto; }
+.dev-foot.stale { color:var(--red); font-weight:600; }
+.dev-warn { font-size:11.5px; color:var(--red); padding:2px 4px 4px; }
+.dev-empty { font-size:12px; color:var(--text3); text-align:center; padding:14px 0; }
+.dev-row { display:flex; gap:10px; }
+.dev-row > .form-group { flex:1; min-width:0; }
+.dev-movebar { display:flex; gap:6px; align-items:center; margin:-4px 0 14px; font-size:12px; color:var(--text2); }
+.dev-movebar span { margin-right:4px; }
+.dev-link { font-size:12.5px; color:var(--accent); }
+.dev-stamp { font-size:11.5px; color:var(--text3); margin-top:10px; }
+.dev-mtabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:10px; margin:0 -2px; }
+.dev-mtab { flex:none; font:inherit; font-size:13px; height:34px; padding:0 12px; border-radius:17px; border:1px solid var(--border); background:var(--bg2); color:var(--text2); }
+.dev-mtab b { font-weight:600; margin-left:2px; }
+.dev-mtab.on { background:var(--text); color:var(--bg); border-color:var(--text); }
+.dev-mtab.over b { color:var(--red); }
+.dev-mlist { display:flex; flex-direction:column; gap:8px; }
+.dev-mlist .dev-title { font-size:14px; line-height:20px; }
+@media (max-width:768px){ .dev-q { flex:1; width:auto; } }
 .onb-more { font:inherit; font-size:12px; color:var(--text3); background:none; border:1px dashed var(--border); border-radius:8px; padding:8px; cursor:pointer; }
 @media (max-width:768px){ .hide-mobile { display:none !important; } }
 /* ── 手機版：客戶是中心 ── */
@@ -1818,6 +1852,7 @@ function toggleTheme(){var h=document.documentElement;var t=h.getAttribute('data
         <div class="nav-item" onclick="navigate('leadlist')" id="nav-lists"><span class="nav-icon"><svg class=ic><use href=#i-users></use></svg></span><span class="nav-text">客戶</span></div>
         <div class="nav-item" onclick="navigate('leads')" id="nav-pipe"><span class="nav-icon"><svg class=ic><use href=#i-board></use></svg></span><span class="nav-text">開發看板</span></div>
         <div class="nav-item" onclick="navigate('onboard')" id="nav-onb"><span class="nav-icon"><svg class=ic><use href=#i-flag></use></svg></span><span class="nav-text">導入看板</span></div>
+        <div class="nav-item" onclick="navigate('devboard')" id="nav-dev"><span class="nav-icon"><svg class=ic><use href=#i-pencil></use></svg></span><span class="nav-text">產品開發</span></div>
         <div class="nav-item" onclick="navigate('ccpool')" id="nav-cc"><span class="nav-icon"><svg class=ic><use href=#i-phone></use></svg></span><span class="nav-text">陌開</span></div>
         <div class="nav-item" onclick="navigate('quotes')" id="nav-tools"><span class="nav-icon"><svg class=ic><use href=#i-box></use></svg></span><span class="nav-text">工具箱</span></div>
       </div>
@@ -2216,6 +2251,7 @@ const SECTIONS = [
   { key: 'cc', label: '陌開', pages: [['ccpool', '公海'], ['ccboard', '陌開進度'], ['ccstats', '統計'], ['coldcall', '開打', 'hidden'], ['cclist', '名單', 'hidden']] },
   { key: 'pipe', label: '開發看板', pages: [['leads', '']] },
   { key: 'onb', label: '導入看板', pages: [['onboard', '']] },
+  { key: 'dev', label: '產品開發', pages: [['devboard', '']] },
   { key: 'lists', label: '客戶', pages: [['leadlist', '開發中'], ['accounts', '合作中'], ['contacts', '聯絡人'], ['feed', '動態'], ['mclients', '客戶', 'hidden']] },
   { key: 'm', label: '', pages: [['mtoday', '今天', 'hidden'], ['mme', '我的', 'hidden']] },
   { key: 'tools', label: '工具箱', pages: [['quotes', '報價單'], ['pricing', '價格表'], ['decks', '簡報'], ['bonus', '業績計算器'], ['settings', '設定']] }
@@ -2243,7 +2279,7 @@ function openMoreMenu() {
   openModal('更多', ''
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">'
     + b('mclients', '', '找客戶') + b('standup', '', '站會')
-    + b('onboard', '', '導入看板')
+    + b('onboard', '', '導入看板') + b('devboard', '', '產品開發')
     + b('ccboard', '', '陌開進度') + b('ccpool', '', '公海')
     + b('ccstats', '', '陌開統計')
     + b('performance', '', '業績明細') + b('bonus', '', '獎金試算')
@@ -2303,6 +2339,7 @@ async function renderPage(page) {
     case 'quotes': await renderQuotes(); break;
     case 'accounts': await renderAccounts(); break;
     case 'onboard': await renderOnboard(); break;
+    case 'devboard': await renderDevBoard(); break;
     case 'contacts': await renderContacts(); break;
     case 'settings': await renderSettings(); break;
     case 'feed': await renderFeed(); break;
@@ -10641,6 +10678,248 @@ async function openRenewalQuote(leadId) {
   toast('已帶入續約報價：' + fmtDateSlash(start) + ' – ' + fmtDateSlash(end) + (src ? '' : '（沒有原報價，方案依成交單推算，請確認單價）'), src ? 'success' : 'info');
 }
 function fmtDateSlash(s) { return s ? String(s).slice(0, 10).replace(/-/g, '/') : ''; }
+
+// ════════════════════════ 產品開發看板 ════════════════════════
+// 給 Frank 和 Jack：待排 → 下一個 → 開發中 → 測試站 → 已上線（暫緩另外收起來）
+// 同一欄由上往下就是先後順序（rank 小的在上）；拖拉卡片改狀態和順序，手機在卡片裡用按鈕移動
+const DEV_COLS = ['待排', '下一個', '開發中', '測試站', '已上線'];
+const DEV_LIMIT = { '下一個': 5, '開發中': 2 };
+const DEV_KINDS = ['新功能', '優化', 'Bug', '客製', '內部'];
+const DEV_KIND_CLS = { '新功能': 'badge-green', '優化': 'badge-blue', 'Bug': 'badge-red', '客製': 'badge-purple', '內部': 'badge-gray' };
+const DEV_LIVE_DAYS = 30;
+let _dev = { items: [], kind: '', q: '', showHold: false, showAllLive: false, mcol: '下一個', dragId: null };
+
+async function renderDevBoard() {
+  const { data, error } = await db.from('dev_items').select('*').order('rank');
+  if (error) { document.getElementById('content').innerHTML = '<div class="empty-state" style="padding:40px"><div class="empty-text">讀不到開發項目：' + esc(error.message) + '</div></div>'; return; }
+  _dev.items = data || [];
+  document.getElementById('topbarActions').innerHTML = '<button class="btn btn-primary btn-sm" onclick="devOpen()"><svg class=ic><use href=#i-plus></use></svg> 新增</button>';
+  devDraw();
+}
+function devFiltered() {
+  const q = _dev.q.trim().toLowerCase();
+  return _dev.items.filter(function (it) {
+    if (_dev.kind && it.kind !== _dev.kind) return false;
+    if (q && ((it.title || '') + ' ' + (it.client || '') + ' ' + (it.area || '') + ' ' + (it.detail || '') + ' ' + (it.source || '')).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+}
+function devColItems(list, st) {
+  const arr = list.filter(function (it) { return it.status === st; });
+  if (st === '已上線') arr.sort(function (a, b) { return String(b.status_at).localeCompare(String(a.status_at)); });
+  else arr.sort(function (a, b) { return a.rank - b.rank; });
+  return arr;
+}
+function devDays(it) { return it.status_at ? Math.floor((Date.now() - new Date(it.status_at).getTime()) / 864e5) : null; }
+function devDraw() {
+  if (currentPage !== 'devboard') return;
+  const content = document.getElementById('content');
+  const list = devFiltered();
+  const mob = isMobile();
+  const kindOpts = '<option value="">全部類型</option>' + DEV_KINDS.map(function (k) { return '<option' + (_dev.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('');
+  const holdN = list.filter(function (it) { return it.status === '暫緩'; }).length;
+  let html = '<div class="dev-bar">'
+    + '<input class="form-input dev-q" placeholder="搜尋" value="' + esc(_dev.q) + '" oninput="_dev.q=this.value;devDrawSoon()">'
+    + '<select class="form-select dev-sel" onchange="_dev.kind=this.value;devDraw()">' + kindOpts + '</select>'
+    + (holdN || _dev.showHold ? '<button class="btn btn-ghost btn-sm" onclick="_dev.showHold=!_dev.showHold;devDraw()">' + (_dev.showHold ? '收起暫緩' : '暫緩 ' + holdN) + '</button>' : '')
+    + '<span class="dev-hint hide-mobile">拖拉卡片改狀態和先後</span>'
+    + '</div>';
+  const cols = DEV_COLS.concat(_dev.showHold ? ['暫緩'] : []);
+  if (mob) {
+    if (cols.indexOf(_dev.mcol) < 0) _dev.mcol = '下一個';
+    html += '<div class="dev-mtabs">' + cols.map(function (st) {
+      const n = list.filter(function (it) { return it.status === st; }).length;
+      const lim = DEV_LIMIT[st];
+      return '<button class="dev-mtab' + (st === _dev.mcol ? ' on' : '') + (lim && n > lim ? ' over' : '') + '" onclick="_dev.mcol=\'' + st + '\';devDraw()">' + st + ' <b>' + n + '</b></button>';
+    }).join('') + '</div>';
+    html += '<div class="dev-mlist">' + devColHtml(list, _dev.mcol, true) + '</div>';
+  } else {
+    html += '<div class="dev-board">' + cols.map(function (st) {
+      return '<div class="kanban-col dev-col" data-st="' + st + '" ondragover="devDragOver(event,this)" ondragleave="devDragLeave(event,this)" ondrop="devDrop(event,this)">'
+        + devColHead(list, st) + '<div class="kanban-cards">' + devColHtml(list, st, false) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  content.innerHTML = html;
+  const qi = content.querySelector('.dev-q');
+  if (qi && _dev._focusQ) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); _dev._focusQ = false; }
+}
+let _devQT = null;
+function devDrawSoon() { clearTimeout(_devQT); _devQT = setTimeout(function () { _dev._focusQ = true; devDraw(); }, 200); }
+function devColHead(list, st) {
+  const n = list.filter(function (it) { return it.status === st; }).length;
+  const lim = DEV_LIMIT[st];
+  return '<div class="kanban-col-header"><div class="kanban-col-title">' + st + '</div>'
+    + '<div class="kanban-col-count' + (lim && n > lim ? ' dev-over' : '') + '">' + (lim ? n + ' / ' + lim : n) + '</div></div>';
+}
+function devColHtml(list, st, mob) {
+  let arr = devColItems(list, st);
+  let hidden = 0;
+  if (st === '已上線' && !_dev.showAllLive) {
+    const recent = arr.filter(function (it) { const d = devDays(it); return d == null || d <= DEV_LIVE_DAYS; });
+    hidden = arr.length - recent.length; arr = recent;
+  }
+  const lim = DEV_LIMIT[st];
+  let html = '';
+  if (lim && arr.length > lim) html += '<div class="dev-warn">超過 ' + lim + ' 張，先排掉幾張到待排</div>';
+  html += arr.map(function (it, i) { return devCardHtml(it, i, st, mob); }).join('');
+  if (hidden) html += '<button class="onb-more" onclick="_dev.showAllLive=true;devDraw()">再顯示 ' + hidden + ' 張（超過 ' + DEV_LIVE_DAYS + ' 天）</button>';
+  if (!arr.length && !hidden) html += '<div class="dev-empty">' + (st === '開發中' ? '從「下一個」拖進來' : '—') + '</div>';
+  return html;
+}
+function devCardHtml(it, i, st, mob) {
+  const d = devDays(it);
+  const ordered = st === '待排' || st === '下一個';
+  let foot = '';
+  if (st === '開發中' || st === '測試站') foot = d != null ? (d === 0 ? '今天進來' : '第 ' + (d + 1) + ' 天') : '';
+  else if (st === '已上線') foot = (it.release ? it.release + '・' : '') + (it.status_at ? String(it.status_at).slice(5, 10).replace('-', '/') : '');
+  const stale = (st === '開發中' && d != null && d >= 14) || (st === '測試站' && d != null && d >= 7);
+  return '<div class="kanban-card dev-card" data-id="' + it.id + '"' + (mob ? '' : ' draggable="true" ondragstart="devDragStart(event,\'' + it.id + '\')" ondragend="devDragEnd(this)"')
+    + ' onclick="devOpen(\'' + it.id + '\')">'
+    + '<div class="dev-top">' + (ordered ? '<span class="dev-no">' + (i + 1) + '</span>' : '') + '<span class="dev-title">' + esc(it.title) + '</span></div>'
+    + '<div class="dev-meta"><span class="badge ' + (DEV_KIND_CLS[it.kind] || 'badge-gray') + '">' + esc(it.kind || '') + '</span>'
+    + (it.client ? '<span class="dev-client">' + esc(it.client) + '</span>' : '')
+    + (foot ? '<span class="dev-foot' + (stale ? ' stale' : '') + '">' + esc(foot) + '</span>' : '')
+    + '</div></div>';
+}
+
+// ── 拖拉：放到欄位中的某個位置，rank 取前後兩張的中間 ──
+function devDragStart(e, id) {
+  _dev.dragId = id;
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', id); } catch (x) {}
+  e.currentTarget.classList.add('dragging');
+}
+function devDragEnd(el) { el.classList.remove('dragging'); document.querySelectorAll('.dev-ph').forEach(function (p) { p.remove(); }); document.querySelectorAll('.dev-col').forEach(function (c) { c.classList.remove('drag-over-col'); }); }
+function devDropIndex(col, y) {
+  const cards = Array.prototype.slice.call(col.querySelectorAll('.dev-card')).filter(function (c) { return c.dataset.id !== _dev.dragId; });
+  for (let i = 0; i < cards.length; i++) { const r = cards[i].getBoundingClientRect(); if (y < r.top + r.height / 2) return { idx: i, before: cards[i] }; }
+  return { idx: cards.length, before: null };
+}
+function devDragOver(e, col) {
+  if (!_dev.dragId) return;
+  e.preventDefault();
+  col.classList.add('drag-over-col');
+  if (col.dataset.st === '已上線') return; // 已上線依上線時間排，不排順序
+  const pos = devDropIndex(col, e.clientY);
+  let ph = document.querySelector('.dev-ph');
+  if (!ph) { ph = document.createElement('div'); ph.className = 'drag-placeholder dev-ph'; }
+  const box = col.querySelector('.kanban-cards');
+  if (pos.before) box.insertBefore(ph, pos.before); else box.appendChild(ph);
+}
+function devDragLeave(e, col) { if (!col.contains(e.relatedTarget)) { col.classList.remove('drag-over-col'); const ph = col.querySelector('.dev-ph'); if (ph) ph.remove(); } }
+function devDrop(e, col) {
+  e.preventDefault();
+  const id = _dev.dragId; _dev.dragId = null;
+  const st = col.dataset.st;
+  const pos = devDropIndex(col, e.clientY);
+  devDragEnd(col);
+  if (!id) return;
+  devMove(id, st, pos.idx);
+}
+// 把 id 放到 st 欄（以目前畫面上的篩選結果算位置）的第 idx 張
+function devRankAt(st, idx, id) {
+  const col = devColItems(devFiltered(), st).filter(function (it) { return it.id !== id; });
+  const prev = col[idx - 1], next = col[idx];
+  if (!prev && !next) return 1000;
+  if (!prev) return next.rank - 1000;
+  if (!next) return prev.rank + 1000;
+  return (prev.rank + next.rank) / 2;
+}
+async function devMove(id, st, idx) {
+  const it = _dev.items.find(function (x) { return x.id === id; });
+  if (!it) return;
+  const upd = { status: st, rank: st === '已上線' ? it.rank : devRankAt(st, idx, id) };
+  if (upd.status === it.status && upd.rank === it.rank) { devDraw(); return; }
+  const old = { status: it.status, rank: it.rank, status_at: it.status_at };
+  Object.assign(it, upd); if (old.status !== st) it.status_at = new Date().toISOString();
+  devDraw();
+  const { data, error } = await db.from('dev_items').update(upd).eq('id', id).select('*');
+  if (error || !data || !data.length) { Object.assign(it, old); devDraw(); toast('沒有存到：' + (error ? error.message : '沒有權限'), 'error'); return; }
+  Object.assign(it, data[0]);
+  if (old.status !== st) {
+    const lim = DEV_LIMIT[st], n = _dev.items.filter(function (x) { return x.status === st; }).length;
+    toast(st + (lim && n > lim ? '（已經 ' + n + ' 張，超過 ' + lim + '）' : ''), lim && n > lim ? 'info' : 'success');
+  }
+  devDraw();
+}
+
+// ── 新增／編輯 ──
+function devOpen(id) {
+  const it = id ? _dev.items.find(function (x) { return x.id === id; }) : null;
+  const v = it || { status: '待排', kind: '新功能' };
+  const opt = function (arr, cur) { return arr.map(function (s) { return '<option' + (s === cur ? ' selected' : '') + '>' + s + '</option>'; }).join(''); };
+  const areas = {}; _dev.items.forEach(function (x) { if (x.area) areas[x.area] = 1; });
+  const ordered = it && (it.status === '待排' || it.status === '下一個');
+  let body = '<div class="form-group"><label class="form-label">要做什麼</label><input class="form-input" id="dvTitle" value="' + esc(v.title || '') + '" placeholder="一句話講清楚"></div>'
+    + '<div class="dev-row">'
+    + '<div class="form-group"><label class="form-label">狀態</label><select class="form-select" id="dvStatus">' + opt(DEV_COLS.concat(['暫緩']), v.status) + '</select></div>'
+    + '<div class="form-group"><label class="form-label">類型</label><select class="form-select" id="dvKind">' + opt(DEV_KINDS, v.kind) + '</select></div>'
+    + '</div>'
+    + (ordered ? '<div class="dev-movebar"><span>順序</span><button class="btn btn-secondary btn-sm" onclick="devNudge(\'' + it.id + '\',\'top\')">移到最上面</button><button class="btn btn-secondary btn-sm" onclick="devNudge(\'' + it.id + '\',-1)">往上</button><button class="btn btn-secondary btn-sm" onclick="devNudge(\'' + it.id + '\',1)">往下</button></div>' : '')
+    + '<div class="dev-row">'
+    + '<div class="form-group"><label class="form-label">哪家客戶要的</label><input class="form-input" id="dvClient" value="' + esc(v.client || '') + '" placeholder="沒有就空白"></div>'
+    + '<div class="form-group"><label class="form-label">分類</label><input class="form-input" id="dvArea" list="dvAreas" value="' + esc(v.area || '') + '"><datalist id="dvAreas">' + Object.keys(areas).map(function (a) { return '<option value="' + esc(a) + '">'; }).join('') + '</datalist></div>'
+    + '</div>'
+    + '<div class="form-group"><label class="form-label">說明</label><textarea class="form-textarea" id="dvDetail" rows="3" placeholder="背景、怎樣算做完">' + esc(v.detail || '') + '</textarea></div>'
+    + '<div class="form-group"><label class="form-label">原話</label><textarea class="form-textarea" id="dvSource" rows="2">' + esc(v.source || '') + '</textarea></div>'
+    + '<div class="dev-row">'
+    + '<div class="form-group"><label class="form-label">原型／參考連結</label><input class="form-input" id="dvLink" value="' + esc(v.link || '') + '"></div>'
+    + '<div class="form-group"><label class="form-label">上線版本</label><input class="form-input" id="dvRelease" value="' + esc(v.release || '') + '" placeholder="例：v1.43.0"></div>'
+    + '</div>'
+    + '<div class="form-group"><label class="form-label">提出日期</label><input class="form-input" type="date" id="dvDate" value="' + esc(v.source_date || nowDateStr()) + '"></div>'
+    + (v.link ? '<a class="dev-link" href="' + esc(v.link) + '" target="_blank" rel="noopener">打開連結</a>' : '')
+    + (it ? '<div class="dev-stamp">' + esc(it.status) + '・' + String(it.status_at || '').slice(0, 10) + ' 起</div>' : '');
+  const btns = [];
+  if (it && window.isAdmin) btns.push({ label: '刪除', cls: 'btn-ghost', action: function () { devDelete(it.id); } });
+  btns.push({ label: '取消', cls: 'btn-secondary', action: closeModal });
+  btns.push({ label: '儲存', cls: 'btn-primary', action: function () { return devSave(it ? it.id : null); } });
+  openModal(it ? '開發項目' : '新增開發項目', body, btns);
+  if (!it) setTimeout(function () { const t = document.getElementById('dvTitle'); if (t) t.focus(); }, 50);
+}
+function devVal(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
+async function devSave(id) {
+  const row = {
+    title: devVal('dvTitle'), status: devVal('dvStatus'), kind: devVal('dvKind'),
+    client: devVal('dvClient') || null, area: devVal('dvArea') || null, detail: devVal('dvDetail') || null,
+    source: devVal('dvSource') || null, link: devVal('dvLink') || null, release: devVal('dvRelease') || null,
+    source_date: devVal('dvDate') || null
+  };
+  if (!row.title) { toast('先寫要做什麼', 'error'); return; }
+  const it = id ? _dev.items.find(function (x) { return x.id === id; }) : null;
+  if (!it || it.status !== row.status) {
+    // 新的或換欄：放到該欄最下面（下一個、開發中也是排最後，要提前再拖）
+    const col = _dev.items.filter(function (x) { return x.status === row.status && x.id !== id; });
+    row.rank = col.length ? Math.max.apply(null, col.map(function (x) { return x.rank; })) + 1000 : 1000;
+  }
+  const q = id ? db.from('dev_items').update(row).eq('id', id).select('*') : db.from('dev_items').insert(row).select('*');
+  const { data, error } = await q;
+  if (error || !data || !data.length) { toast('沒有存到：' + (error ? error.message : '沒有權限'), 'error'); return; }
+  if (it) Object.assign(it, data[0]); else _dev.items.push(data[0]);
+  closeModal();
+  toast(id ? '已更新' : '已新增到「' + row.status + '」', 'success');
+  devDraw();
+}
+async function devNudge(id, dir) {
+  const it = _dev.items.find(function (x) { return x.id === id; });
+  if (!it) return;
+  const col = devColItems(_dev.items, it.status);
+  const i = col.findIndex(function (x) { return x.id === id; });
+  let to = dir === 'top' ? 0 : i + dir;
+  if (to < 0 || to >= col.length || to === i) return;
+  closeModal();
+  // devRankAt 以「拿掉自己之後」的位置算
+  await devMove(id, it.status, to);
+  toast('第 ' + (to + 1) + ' 個', 'success');
+}
+async function devDelete(id) {
+  const it = _dev.items.find(function (x) { return x.id === id; });
+  openConfirm('刪除這個項目？', esc(it ? it.title : ''), async function () {
+    const { error } = await db.from('dev_items').delete().eq('id', id);
+    if (error) { toast('刪不掉：' + error.message, 'error'); return; }
+    _dev.items = _dev.items.filter(function (x) { return x.id !== id; });
+    closeModal(); toast('已刪除', 'success'); devDraw();
+  }, null, '刪除');
+}
 
 // ════════════════════════ 導入看板 ════════════════════════
 // 欄位＝導入階段；拖卡片換階段（手機用卡片上的下拉）。維運狀態只列最近 30 天轉進來的，其他收起來
