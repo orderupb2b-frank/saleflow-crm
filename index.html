@@ -550,7 +550,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .mc-fbtn { position:relative; flex:0 0 46px; height:46px; border-radius:12px; border:1px solid var(--border); background:var(--bg2); color:var(--text2); font-size:20px; cursor:pointer; }
 .mc-fbtn.on { border-color:var(--accent); color:var(--accent); background:var(--accent-glow); }
 .mc-fbtn b { position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; border-radius:9px; background:var(--accent); color:#fff; font-size:11px; line-height:18px; font-family:var(--mono); }
-.mc-tabs { display:grid; grid-template-columns:repeat(5,1fr); margin:10px 0 0; border-bottom:1px solid var(--border); }
+.mc-tabs { display:grid; grid-template-columns:repeat(3,1fr); margin:10px 0 0; border-bottom:1px solid var(--border); }
 .mc-tab { background:none; border:0; border-bottom:2px solid transparent; padding:10px 0 9px; font:inherit; font-size:14px; color:var(--text3); cursor:pointer; white-space:nowrap; }
 .mc-tab.on { color:var(--text); font-weight:700; border-bottom-color:var(--accent); }
 .mc-bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-height:40px; padding:6px 0; }
@@ -1700,6 +1700,21 @@ tr:hover .lr-end .btn, .lr-end .btn:focus-visible { opacity:1; }
 .m-acts > * { border-radius:8px; font-weight:500; border-color:var(--border2); }
 .m-kv { min-height:44px; }
 :is(:is(#content,#contentUnder),#contentUnder) > .fin-grid > .fin-stat { background:var(--bg2); border:1px solid var(--border); border-radius:12px; box-shadow:var(--card-shadow); }
+
+/* 手機客戶：階段標籤列、我的／全公司 */
+.mc-stgs { display:flex; gap:6px; overflow-x:auto; padding:10px 0 2px; margin:0 -14px; padding-left:14px; padding-right:14px; scrollbar-width:none; }
+.mc-stgs::-webkit-scrollbar { display:none; }
+.mc-stg { flex:none; height:34px; padding:0 12px; border:1px solid var(--border2); border-radius:999px; background:var(--bg2); color:var(--text); font:inherit; font-size:13.5px; white-space:nowrap; cursor:pointer; }
+.mc-stg b { font-weight:600; color:var(--text3); margin-left:2px; }
+.mc-stg.on { background:var(--accent-glow); border-color:var(--accent); color:var(--accent); font-weight:500; }
+.mc-stg.on b { color:inherit; }
+.mc-scope { display:inline-flex; background:var(--bg4); border-radius:8px; padding:2px; }
+.mc-scope button { height:28px; padding:0 10px; border:0; border-radius:6px; background:none; font:inherit; font-size:12.5px; color:var(--text2); cursor:pointer; }
+.mc-scope button.on { background:var(--bg2); color:var(--text); font-weight:500; box-shadow:var(--card-shadow); }
+.mc-sec { display:flex; align-items:center; gap:6px; cursor:pointer; }
+.mc-sec span:first-of-type { color:var(--text3); font-weight:400; }
+.mc-sec-go { margin-left:auto; font-weight:400; color:var(--text3); }
+.mc-more { width:100%; height:40px; margin-top:4px; color:var(--text2); }
 </style>
 <script>
 // 中文輸入（注音、拼音）選字中不觸發 oninput，選完字再觸發一次：避免畫面重畫把注音打斷
@@ -2319,8 +2334,8 @@ async function mLoadFresh() {
 async function mLoadFresh2() {
   if (!usersData.length || !stagesData.length) await loadGlobalData();
   const [lr, ar, cr, ctr, qr, ccr] = await Promise.all([
-    db.from('leads').select('id,name,company,tax_id,watch,watch_note,stage_id,user_id,user_name,next_contact_date,color_tag,updated_at,created_at,expected_total,expected_months,expected_monthly,lost_reason,source_id'),
-    db.from('accounts').select('id,lead_id,name,status,user_id,onboarding_stage,updated_at'),
+    db.from('leads').select('id,name,company,tax_id,watch,watch_note,stage_id,user_id,user_name,next_contact_date,demo_at,color_tag,updated_at,created_at,expected_total,expected_months,expected_monthly,lost_reason,source_id'),
+    db.from('accounts').select('id,lead_id,name,status,user_id,onboarding_stage,onboarding_updated_at'),
     db.from('contacts').select('id,lead_id,name,phone,role'),
     db.from('contracts').select('*'),
     db.from('notes').select('id,lead_id,created_at,content,quote_status').eq('quote_status', 'sent'),
@@ -2439,13 +2454,14 @@ async function renderMToday() {
     + '<div class="m-sec">要處理</div><div class="m-card">' + (todo.length ? todo.join('') : '<div class="m-row" style="color:var(--text3);cursor:default">沒有待處理</div>') + '</div>';
 }
 
-// ── 客戶：先搜尋 ──
-let _mcQ = '', _mcKind = 'mine', _mcMore = 0;
+// ── 客戶：開發中照階段分組、約Demo 一鍵看；打字就全公司一起搜 ──
+let _mcQ = '', _mcKind = 'lead', _mcMore = 0, _mcStage = '', _mcScope = 'mine';
 let _mcF = { stage: [], owner: '', ctag: [], due: '', grade: [] }, _mcSort = 'smart';
 const MC_SORTS = [['smart', '該聯絡優先'], ['recent', '最近動過'], ['next', '下次聯絡日'], ['name', '公司名'], ['amount', '預計金額']];
-function mcFCount() { return _mcF.stage.length + (_mcF.owner ? 1 : 0) + _mcF.ctag.length + (_mcF.due ? 1 : 0) + _mcF.grade.length; }
+const MC_ORDER = ['新名單', '約Demo', '有望成交', '議價中', '簽約進件', '等待'];   // 開發中分組的順序（結案不列，點「結案」才看）
+function mcFCount() { return (_mcF.owner ? 1 : 0) + _mcF.ctag.length + (_mcF.due ? 1 : 0) + _mcF.grade.length; }
 function mcTog(k, v) { const a = _mcF[k]; const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); _mcMore = 0; mcDraw(); if (modalIsOpen()) mcFilterSheet(); }
-function mcSet(k, v) { _mcF[k] = _mcF[k] === v ? '' : v; if (k === 'owner' && _mcF.owner && _mcKind === 'mine') _mcKind = 'all'; _mcMore = 0; mcDraw(); if (modalIsOpen() && document.getElementById('mcSheet')) mcFilterSheet(); }
+function mcSet(k, v) { _mcF[k] = _mcF[k] === v ? '' : v; if (k === 'owner' && _mcF.owner) _mcScope = 'all'; _mcMore = 0; mcDraw(); if (modalIsOpen() && document.getElementById('mcSheet')) mcFilterSheet(); }
 function mcOwnerSel(v) { mcSet('owner', v); }
 function mcClearF() { _mcF = { stage: [], owner: '', ctag: [], due: '', grade: [] }; _mcMore = 0; mcDraw(); if (modalIsOpen()) mcFilterSheet(); }
 function mcFilterSheet() {
@@ -2454,9 +2470,8 @@ function mcFilterSheet() {
   let h = grp('業務', usersData.map(function (u) { return chip(_mcF.owner === u.id, 'mcSet(\'owner\',\'' + u.id + '\')', esc(u.full_name || u.email || '')); }).join(''));
   h += grp('下次聯絡', [['overdue', '逾期'], ['today', '今天'], ['week', '7 天內'], ['none', '沒排']].map(function (d) { return chip(_mcF.due === d[0], 'mcSet(\'due\',\'' + d[0] + '\')', d[1]); }).join(''));
   h += grp('顏色', '<span class="ctag-filter" style="display:inline-flex;gap:8px;align-items:center">' + CTAGS.map(function (c) { return '<button type="button" class="ctag on ctag-' + c + (_mcF.ctag.indexOf(c) >= 0 ? ' act' : '') + '" style="width:26px;height:26px" onclick="mcTog(\'ctag\',\'' + c + '\')"></button>'; }).join('') + '</span>');
-  if (_mcKind !== 'cc' && _mcKind !== 'acc') h += grp('階段', stagesData.map(function (st) { return chip(_mcF.stage.indexOf(st.id) >= 0, 'mcTog(\'stage\',\'' + st.id + '\')', esc(stLabel(st))); }).join(''));
-  if (_mcKind === 'cc' || _mcKind === 'all') h += grp('陌開等級', ['A', 'B', 'C'].map(function (g) { return chip(_mcF.grade.indexOf(g) >= 0, 'mcTog(\'grade\',\'' + g + '\')', g); }).join(''));
-
+  if (_mcKind === 'cc') h += grp('陌開等級', ['A', 'B', 'C'].map(function (g) { return chip(_mcF.grade.indexOf(g) >= 0, 'mcTog(\'grade\',\'' + g + '\')', g); }).join(''));
+  h += grp('排序', MC_SORTS.map(function (o) { return chip(_mcSort === o[0], '_mcSort=\'' + o[0] + '\';_mcMore=0;mcDraw();mcFilterSheet()', o[1]); }).join(''));
   const body = document.getElementById('modalBody');
   if (body && modalIsOpen() && document.getElementById('mcSheet')) { body.querySelector('#mcSheet').innerHTML = h; return; }
   openModal('篩選', '<div id="mcSheet">' + h + '</div>', [{ label: '清除', cls: 'btn-ghost', action: mcClearF }, { label: '完成', cls: 'btn-primary', action: closeModal }]);
@@ -2470,84 +2485,184 @@ function mcDueMatch(nd) {
 }
 async function renderMClients(opt) {
   const content = document.getElementById('content');
-  content.innerHTML = '<div class="mc-top"><input class="m-search" id="mcQ" type="search" placeholder="公司、聯絡人、電話、統編" value="' + esc(_mcQ) + '" oninput="_mcQ=this.value;_mcMore=0;clearTimeout(window._mcT);window._mcT=setTimeout(mcDraw,120)" autocomplete="off">'
+  if (_mcKind !== 'lead' && _mcKind !== 'acc' && _mcKind !== 'cc') _mcKind = 'lead';
+  content.innerHTML = '<div class="mc-top"><input class="m-search" id="mcQ" type="search" enterkeyhint="search" placeholder="搜尋公司、聯絡人、電話、統編" value="' + esc(_mcQ) + '" oninput="_mcQ=this.value;_mcMore=0;clearTimeout(window._mcT);window._mcT=setTimeout(mcDraw,120)" autocomplete="off">'
     + '<button type="button" class="mc-fbtn" id="mcFBtn" onclick="mcFilterSheet()" aria-label="篩選排序">' + IC('filter') + '</button></div>'
-    + '<div class="mc-tabs" id="mcChips"></div><div class="mc-bar" id="mcBar"></div><div class="m-card" id="mcList"><div class="loading" style="height:80px"><span class="dot-pulse">載入中</span></div></div>';
+    + '<div id="mcNav"></div><div id="mcList"><div class="m-card"><div class="loading" style="height:80px"><span class="dot-pulse">載入中</span></div></div></div>';
   await mLoad();
   if (currentPage !== 'mclients') return;
   mcDraw();
 }
-function mcKind(k) { _mcKind = k; _mcMore = 0; mcDraw(); }
-function mcSortSheet() {
-  openModal('排序', '<div style="display:flex;flex-direction:column;gap:8px">' + MC_SORTS.map(function (o) { return '<button class="btn ' + (_mcSort === o[0] ? 'btn-primary' : 'btn-secondary') + '" style="height:46px;justify-content:flex-start" onclick="_mcSort=\'' + o[0] + '\';closeModal();_mcMore=0;mcDraw()">' + o[1] + '</button>'; }).join('') + '</div>', []);
-  document.getElementById('modalFooter').style.display = 'none';
-}
+function mcKind(k) { _mcKind = k; _mcStage = ''; _mcMore = 0; mcDraw(); }
+function mcStage(k) { _mcStage = _mcStage === k ? '' : k; _mcMore = 0; mcDraw(); const n = document.querySelector('.mc-stg.on'); if (n) n.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+function mcScope(s) { _mcScope = s; if (s === 'mine') _mcF.owner = ''; _mcMore = 0; mcDraw(); }
 function mcSortKey(x) {
   const recent = String(99999999999999 - new Date(x.upd || 0).getTime());
   if (_mcSort === 'recent') return '0|' + recent;
   if (_mcSort === 'next') return (x.nd ? '0|' + x.nd : '1|') + '|' + recent;
   if (_mcSort === 'name') return '0|' + String(x.name || '');
   if (_mcSort === 'amount') return '0|' + String(99999999999 - (x.amt || 0)).padStart(12, '0') + '|' + recent;
-  return (x.nd && x.nd <= nowDateStr() ? '0' : x.cc ? '2' : '1') + '|' + recent;
+  if (x.demo != null) return (x.demo ? '0|' + x.demo : '1|') + '|' + recent;   // 約Demo：照 Demo 日期
+  return (x.nd && x.nd <= nowDateStr() ? '0|' + x.nd : x.nd ? '1|' + x.nd : '2|') + '|' + recent;
+}
+// 搜尋用：全形轉半形、去空白和符號、小寫
+function mcNorm(s) { return String(s || '').replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); }).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(); }   // 符號也拿掉：B&G 打 bg 也找得到
+function mcDemoSub(l) {
+  if (!l.demo_at) return '<span style="color:var(--text3)">Demo 還沒約時間</span>';
+  const d = daysUntil(String(l.demo_at).slice(0, 10)), md = String(l.demo_at).slice(5, 10).replace('-', '/');
+  return 'Demo ' + md + (d === 0 ? '・今天' : d === 1 ? '・明天' : d > 1 ? '・' + d + ' 天後' : '・已過 ' + (-d) + ' 天');
+}
+function mcRowLead(l, m, opt) {
+  const k = getStageKey(l.stage_id);
+  const sub = k === '約Demo' && !m.accByLead[l.id] ? mcDemoSub(l) + (opt.owner && l.user_name ? '・' + esc(l.user_name) : '') : undefined;
+  return mLeadRow(l, m, { owner: opt.owner, call: opt.call, sub: sub });
 }
 function mcDraw() {
   const el = document.getElementById('mcList'), m = _mCache; if (!el || !m) return;
-  const chips = document.getElementById('mcChips');
-  const kinds = [['mine', '我的'], ['lead', '開發中'], ['acc', '合作中'], ['cc', '陌開'], ['all', '全部']];
+  const nav = document.getElementById('mcNav');
   const fc = mcFCount();
-  if (chips) chips.innerHTML = kinds.map(function (k) { return '<button class="mc-tab' + (_mcKind === k[0] ? ' on' : '') + '" onclick="mcKind(\'' + k[0] + '\')">' + k[1] + '</button>'; }).join('');
   const fb = document.getElementById('mcFBtn'); if (fb) { fb.classList.toggle('on', !!fc); fb.innerHTML = IC('filter') + (fc ? '<b>' + fc + '</b>' : ''); }
-  const q = _mcQ.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-  const hit = function (strs) { if (!q) return true; return strs.some(function (x) { x = String(x || ''); return x.toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && x.replace(/\D/g, '').indexOf(qd) >= 0); }); };
-  const rows = [];
-  if (_mcKind !== 'cc') m.leads.forEach(function (l) {
-    const acc = m.accByLead[l.id], st = getStageName(l.stage_id) || '';
-    if (_mcKind === 'mine' && l.user_id !== currentUser.id && !(acc && acc.user_id === currentUser.id)) return;
-    if (_mcKind === 'lead' && (acc || ['暫停', '等待', '結案'].indexOf(getStageKey(l.stage_id)) >= 0)) return;
-    if (_mcKind === 'acc' && !acc) return;
-    if (_mcF.stage.length && _mcF.stage.indexOf(l.stage_id) < 0) return;
-    if (_mcF.owner && l.user_id !== _mcF.owner && !(acc && acc.user_id === _mcF.owner)) return;
-    if (_mcF.ctag.length && _mcF.ctag.indexOf(l.color_tag) < 0) return;
-    if (!mcDueMatch(l.next_contact_date)) return;
-    if (_mcF.grade.length && _mcKind === 'all') return;
-    const cs = m.contactsBy[l.id] || [];
-    if (!hit([l.name, l.company, l.tax_id].concat(cs.map(function (c) { return c.name; }), cs.map(function (c) { return c.phone; })))) return;
-    const nd = l.next_contact_date && !sfClosed(l) ? String(l.next_contact_date).slice(0, 10) : '';
-    rows.push({ s: mcSortKey({ nd: nd, upd: l.updated_at, name: l.name, amt: isExpStage(l) ? expTotal(l) : 0 }), h: mLeadRow(l, m, { owner: _mcKind !== 'mine', call: !!q }) });
-  });
-  if ((_mcKind === 'cc' || _mcKind === 'all' || q) && !m.pool) mEnsurePool();
-  const ccAll = (_mcKind === 'cc' || _mcKind === 'all' || q) && m.pool ? m.ccs.concat(m.pool) : m.ccs;
-  if (_mcKind !== 'lead' && _mcKind !== 'acc') ccAll.forEach(function (c) {
-    if (c.lead_id && m.leadById[c.lead_id]) return;
-    if (_mcKind === 'mine' && c.owner_id !== currentUser.id) return;
-    if (_mcKind === 'mine' && !q && !mcFCount() && ccbColOf(c) !== 'today' && ccbColOf(c) !== 'callback') return;
-    if (_mcF.stage.length || _mcF.ctag.length) return;
-    if (_mcF.owner && c.owner_id !== _mcF.owner) return;
-    if (_mcF.grade.length && _mcF.grade.indexOf(String(c.grade || '').toUpperCase()) < 0) return;
-    if (!mcDueMatch(c.next_call_at)) return;
-    if (!hit([c.company, c.contact_name, c.phone])) return;
-    rows.push({ s: mcSortKey({ nd: c.next_call_at ? String(c.next_call_at).slice(0, 10) : '', upd: c.updated_at, name: c.company, amt: 0, cc: true }), h: mCcRow(c, { call: !!q }) });
-  });
-  rows.sort(function (a, b) { return a.s.localeCompare(b.s); });
-  const lim = 50 + _mcMore;
-  const bar = document.getElementById('mcBar');
-  if (bar) {
+  const q = mcNorm(_mcQ), qd = String(_mcQ).replace(/\D/g, '');
+  const today = nowDateStr();
+  const mineL = function (l) { const acc = m.accByLead[l.id]; return l.user_id === currentUser.id || (acc && acc.user_id === currentUser.id); };
+  const ownerOk = function (l) { const acc = m.accByLead[l.id]; return !_mcF.owner || l.user_id === _mcF.owner || (acc && acc.user_id === _mcF.owner); };
+  const lim = 60 + _mcMore;
+  const more = function (n) { return n > lim ? '<button class="btn btn-ghost" style="width:100%;height:44px" onclick="_mcMore+=100;mcDraw()">再顯示（共 ' + n + '）</button>' : ''; };
+  const card = function (rows) { return '<div class="m-card">' + rows.join('') + '</div>'; };
+  const empty = function (t) { return '<div class="m-card"><div class="m-row" style="color:var(--text3);cursor:default">' + t + '</div></div>'; };
+
+  // ── 有打字：全公司一起找（客戶在前、陌開名單在後），不管上面選哪個分頁 ──
+  if (q) {
+    if (nav) nav.innerHTML = '<div class="mc-bar"><span class="mc-n">搜尋全公司</span><span style="flex:1"></span><button type="button" class="mc-sort" onclick="_mcQ=\'\';document.getElementById(\'mcQ\').value=\'\';mcDraw()">清除搜尋</button></div>';
+    const score = function (strs, name) {
+      const n = mcNorm(name); if (n.indexOf(q) === 0) return 0; if (n.indexOf(q) > 0) return 1;
+      return strs.some(function (x) { x = String(x || ''); return mcNorm(x).indexOf(q) >= 0 || (qd.length >= 3 && x.replace(/\D/g, '').indexOf(qd) >= 0); }) ? 2 : -1;
+    };
+    const hitsL = [];
+    m.leads.forEach(function (l) {
+      const cs = m.contactsBy[l.id] || [], acc = m.accByLead[l.id];
+      const s = score([l.company, l.tax_id, acc && acc.name].concat(cs.map(function (c) { return c.name; }), cs.map(function (c) { return c.phone; })), l.name);
+      if (s < 0) return;
+      hitsL.push({ s: s + '|' + (sfClosed(l) && !acc ? 1 : 0) + '|' + String(99999999999999 - new Date(l.updated_at || 0).getTime()), h: mcRowLead(l, m, { owner: true, call: true }) });
+    });
+    if (!m.pool) mEnsurePool();
+    const ccAll = m.pool ? m.ccs.concat(m.pool) : m.ccs, seen = {};
+    const hitsC = [];
+    ccAll.forEach(function (c) {
+      if (seen[c.id] || (c.lead_id && m.leadById[c.lead_id])) return; seen[c.id] = 1;
+      const s = score([c.contact_name, c.phone], c.company); if (s < 0) return;
+      hitsC.push({ s: s + '|' + String(99999999999999 - new Date(c.updated_at || 0).getTime()), h: mCcRow(c, { call: true }) });
+    });
+    hitsL.sort(function (a, b) { return a.s.localeCompare(b.s); }); hitsC.sort(function (a, b) { return a.s.localeCompare(b.s); });
+    let h = '';
+    if (hitsL.length) h += '<div class="m-sec">客戶 ' + hitsL.length + '</div>' + card(hitsL.slice(0, lim).map(function (r) { return r.h; })) + more(hitsL.length);
+    if (hitsC.length) h += '<div class="m-sec">陌開名單 ' + hitsC.length + '</div>' + card(hitsC.slice(0, 30).map(function (r) { return r.h; }));
+    if (!m.pool) h += '<div class="m-sub" style="margin:8px 2px">陌開公海名單載入中…</div>';
+    el.innerHTML = h || empty('找不到「' + esc(_mcQ) + '」');
+    return;
+  }
+
+  // ── 沒打字：分頁 ──
+  const tabs = [['lead', '開發中'], ['acc', '合作中'], ['cc', '陌開']];
+  const scope = '<div class="mc-scope"><button class="' + (_mcScope === 'mine' ? 'on' : '') + '" onclick="mcScope(\'mine\')">我的</button><button class="' + (_mcScope === 'all' ? 'on' : '') + '" onclick="mcScope(\'all\')">全公司</button></div>';
+  let navH = '<div class="mc-tabs">' + tabs.map(function (k) { return '<button class="mc-tab' + (_mcKind === k[0] ? ' on' : '') + '" onclick="mcKind(\'' + k[0] + '\')">' + k[1] + '</button>'; }).join('') + '</div>';
+  const keep = function (l) {
+    if (_mcScope === 'mine' && !mineL(l)) return false;
+    if (!ownerOk(l)) return false;
+    if (_mcF.ctag.length && _mcF.ctag.indexOf(l.color_tag) < 0) return false;
+    if (!mcDueMatch(sfClosed(l) ? null : l.next_contact_date)) return false;
+    return true;
+  };
+  const tagBar = function (n) {
     const tag = function (label, js) { return '<button type="button" class="mc-tag" onclick="' + js + '">' + label + ' ✕</button>'; };
     const uName = function (id) { const u = usersData.find(function (x) { return x.id === id; }); return u ? esc(u.full_name || u.email || '') : ''; };
     const dueN = { overdue: '逾期', today: '今天', week: '7 天內', none: '沒排' };
     let t = '';
     if (_mcF.owner) t += tag(uName(_mcF.owner), "mcSet('owner','" + _mcF.owner + "')");
     if (_mcF.due) t += tag(dueN[_mcF.due], "mcSet('due','" + _mcF.due + "')");
-    _mcF.stage.forEach(function (id) { t += tag(esc(getStageName(id) || ''), "mcTog('stage','" + id + "')"); });
     _mcF.grade.forEach(function (g) { t += tag(g + ' 級', "mcTog('grade','" + g + "')"); });
     _mcF.ctag.forEach(function (c) { t += '<button type="button" class="mc-tag" onclick="mcTog(\'ctag\',\'' + c + '\')"><span class="ctag on ctag-' + c + '" style="width:10px;height:10px;margin-right:4px"></span>✕</button>'; });
-    const sortName = (MC_SORTS.find(function (o) { return o[0] === _mcSort; }) || MC_SORTS[0])[1];
-    bar.innerHTML = '<span class="mc-n">' + rows.length + ' 筆</span>' + t + '<span style="flex:1"></span><button type="button" class="mc-sort" onclick="mcSortSheet()">' + sortName + ' ▾</button>';
+    return '<div class="mc-bar"><span class="mc-n">' + n + ' 家</span>' + t + '<span style="flex:1"></span>' + scope + '</div>';
+  };
+
+  if (_mcKind === 'lead') {
+    // 每個階段幾家（先套「我的／全公司」和篩選）
+    const by = {}, cnt = {};
+    m.leads.forEach(function (l) {
+      if (m.accByLead[l.id] || !keep(l)) return;
+      const k = getStageKey(l.stage_id) || '其他';
+      (by[l.stage_id] = by[l.stage_id] || []).push(l); cnt[k] = (cnt[k] || 0) + 1;
+    });
+    const stOf = function (k) { return stagesData.find(function (s) { return s.name === k; }); };
+    const order = MC_ORDER.filter(function (k) { return stOf(k); });
+    stagesData.forEach(function (s) { if (order.indexOf(s.name) < 0 && s.name !== '結案') order.push(s.name); });
+    order.push('結案');
+    const total = order.filter(function (k) { return k !== '結案'; }).reduce(function (n, k) { return n + (cnt[k] || 0); }, 0);
+    navH += '<div class="mc-stgs"><button class="mc-stg' + (!_mcStage ? ' on' : '') + '" onclick="mcStage(\'\')">全部 <b>' + total + '</b></button>'
+      + order.map(function (k) { const s = stOf(k); if (!s) return ''; return '<button class="mc-stg' + (_mcStage === s.id ? ' on' : '') + '" onclick="mcStage(\'' + s.id + '\')">' + esc(stLabel(s)) + (k !== '結案' ? ' <b>' + (cnt[k] || 0) + '</b>' : '') + '</button>'; }).join('') + '</div>';
+    const rowsOf = function (k) {
+      const s = stOf(k), list = s ? (by[s.id] || []) : [];
+      return list.map(function (l) {
+        const nd = l.next_contact_date && !sfClosed(l) ? String(l.next_contact_date).slice(0, 10) : '';
+        return { s: mcSortKey({ nd: nd, upd: l.updated_at, name: l.name, amt: isExpStage(l) ? expTotal(l) : 0, demo: k === '約Demo' && _mcSort === 'smart' ? (l.demo_at ? String(l.demo_at).slice(0, 10) : '') : null }), h: mcRowLead(l, m, { owner: _mcScope === 'all', call: true }) };
+      }).sort(function (a, b) { return a.s.localeCompare(b.s); });
+    };
+    let h = '', n = 0;
+    if (_mcStage) {
+      const st = stagesData.find(function (s) { return s.id === _mcStage; }), rows = rowsOf(st ? st.name : '');
+      n = rows.length;
+      h = rows.length ? card(rows.slice(0, lim).map(function (r) { return r.h; })) + more(rows.length) : empty('這個階段沒有客戶');
+    } else {
+      let shown = 0;
+      order.forEach(function (k) {
+        if (k === '結案') return;
+        const rows = rowsOf(k); if (!rows.length) return;
+        n += rows.length;
+        const room = Math.max(0, lim - shown); if (!room) return;
+        const s = stOf(k);
+        h += '<div class="m-sec mc-sec" onclick="mcStage(\'' + s.id + '\')">' + esc(stLabel(s)) + ' <span>' + rows.length + '</span><span class="mc-sec-go">只看這個 ›</span></div>'
+          + card(rows.slice(0, Math.min(room, 8)).map(function (r) { return r.h; }))
+          + (rows.length > 8 ? '<button class="btn btn-ghost mc-more" onclick="mcStage(\'' + s.id + '\')">看全部 ' + rows.length + ' 家</button>' : '');
+        shown += Math.min(room, 8);
+      });
+      if (!h) h = empty(_mcScope === 'mine' ? '你目前沒有開發中的客戶' : '沒有開發中的客戶');
+    }
+    if (nav) nav.innerHTML = navH + tagBar(n);
+    el.innerHTML = h;
+    return;
   }
-  const poolNote = (_mcKind === 'cc' || _mcKind === 'all' || q) && !m.pool ? '<div class="m-row" style="color:var(--text3);cursor:default;font-size:12.5px;min-height:36px">公海名單載入中…</div>' : '';
-  el.innerHTML = rows.length ? rows.slice(0, lim).map(function (r) { return r.h; }).join('') + (rows.length > lim ? '<button class="btn btn-ghost" style="width:100%;height:44px" onclick="_mcMore+=100;mcDraw()">再顯示（共 ' + rows.length + '）</button>' : '')
-    : (poolNote || '<div class="m-row" style="color:var(--text3);cursor:default">' + (q ? '找不到「' + esc(_mcQ) + '」' : '沒有資料') + '</div>');
-  if (rows.length && poolNote) el.innerHTML += poolNote;
+
+  if (_mcKind === 'acc') {
+    const rows = [];
+    m.leads.forEach(function (l) {
+      if (!m.accByLead[l.id] || !keep(l)) return;
+      const nd = l.next_contact_date ? String(l.next_contact_date).slice(0, 10) : '';
+      rows.push({ s: mcSortKey({ nd: nd, upd: l.updated_at, name: l.name, amt: 0 }), h: mcRowLead(l, m, { owner: _mcScope === 'all', call: true }) });
+    });
+    rows.sort(function (a, b) { return a.s.localeCompare(b.s); });
+    if (nav) nav.innerHTML = navH + tagBar(rows.length);
+    el.innerHTML = rows.length ? card(rows.slice(0, lim).map(function (r) { return r.h; })) + more(rows.length) : empty('沒有合作中的客戶');
+    return;
+  }
+
+  // 陌開：我的（要打、再聯絡、已傳資料）；全公司含公海
+  if (_mcScope === 'all' && !m.pool) mEnsurePool();
+  const ccAll = _mcScope === 'all' && m.pool ? m.ccs.concat(m.pool) : m.ccs, seen = {};
+  const rows = [];
+  ccAll.forEach(function (c) {
+    if (seen[c.id] || (c.lead_id && m.leadById[c.lead_id])) return; seen[c.id] = 1;
+    if (_mcScope === 'mine' && c.owner_id !== currentUser.id) return;
+    if (_mcF.owner && c.owner_id !== _mcF.owner) return;
+    if (_mcF.ctag.length) return;
+    if (_mcF.grade.length && _mcF.grade.indexOf(String(c.grade || '').toUpperCase()) < 0) return;
+    if (!mcDueMatch(c.next_call_at)) return;
+    const col = ccbColOf(c); if (col === 'closed' || col === 'dev') return;
+    rows.push({ s: mcSortKey({ nd: c.next_call_at ? String(c.next_call_at).slice(0, 10) : '', upd: c.updated_at, name: c.company, amt: 0 }), h: mCcRow(c, { call: true }) });
+  });
+  rows.sort(function (a, b) { return a.s.localeCompare(b.s); });
+  if (nav) nav.innerHTML = navH + tagBar(rows.length);
+  el.innerHTML = rows.length ? card(rows.slice(0, lim).map(function (r) { return r.h; })) + more(rows.length)
+    : (_mcScope === 'all' && !m.pool ? empty('公海名單載入中…') : empty('沒有陌開名單'));
 }
 
 // ── 一家客戶 ──
@@ -2659,7 +2774,7 @@ async function renderMMe() {
     + '<div class="m-card m-two"><div class="m-stat"><small>本月成交</small><div class="n">$' + fmtNum(dealSum) + '</div><small>' + dealAccs + ' 家</small></div><div class="m-stat"><small>議價中預計</small><div class="n">$' + fmtNum(expSum) + '</div><small>' + exp.length + ' 家</small></div></div>'
     + '<div class="m-card" style="margin-top:10px">'
     + (bonus ? '<div class="m-kv" onclick="navigate(\'bonus\')"><span>預估獎金</span><span>' + bonus + '</span></div>' : '')
-    + '<div class="m-kv" onclick="_mcKind=\'mine\';_mcQ=\'\';navigate(\'mclients\')"><span>逾期沒聯絡</span><span style="color:' + (overdue ? 'var(--red)' : 'inherit') + '">' + overdue + ' 家</span></div>'
+    + '<div class="m-kv" onclick="_mcKind=\'lead\';_mcScope=\'mine\';_mcStage=\'\';_mcF.due=\'overdue\';_mcQ=\'\';navigate(\'mclients\')"><span>逾期沒聯絡</span><span style="color:' + (overdue ? 'var(--red)' : 'inherit') + '">' + overdue + ' 家</span></div>'
     + '<div class="m-kv" onclick="navigate(\'mtoday\')"><span>報價沒回</span><span>' + noReply + ' 家</span></div>'
     + '</div>' + cc + reps
     + '<div class="m-card" style="margin-top:14px">' + link('成交明細', "navigate('performance')") + link('獎金試算', "navigate('bonus')") + link(dark ? '切成淺色' : '切成深色', 'toggleTheme();renderMMe()') + link('設定', "navigate('settings')") + '</div>';
@@ -5102,7 +5217,7 @@ function renderLeadsMobile() {
     body = list.slice(0, mlLimit).map(function (x) { return mlCard(x.l, x.due, true); }).join('')
       + (list.length > mlLimit ? '<button class="btn btn-secondary" style="width:100%;margin-top:4px" onclick="mlLimit+=60;renderLeadsMobile()">再顯示（共 ' + list.length + '）</button>' : '')
       + (list.length ? '' : '<div class="ml-empty">開發中找不到「' + esc(mlQuery) + '」<br><button class="btn btn-primary btn-sm" style="margin-top:12px" onclick="openNewLeadModal(null,{name:mlQuery})">＋ 新增這家</button></div>')
-      + '<button class="ml-xlink" onclick="_mcQ=mlQuery;_mcKind=\'all\';navigate(\'mclients\')">也搜陌開、合作中 →</button>';
+      + '<button class="ml-xlink" onclick="_mcQ=mlQuery;navigate(\'mclients\')">也搜陌開、合作中 →</button>';
   } else if (mlStage === 'open') {
     // 直的看板：照階段分段，每段先放主管關注、再放該聯絡的
     boardStages.forEach(function (st) {
