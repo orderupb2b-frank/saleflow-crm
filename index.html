@@ -513,6 +513,15 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .onb-card .oc-meta { display:flex; justify-content:space-between; gap:6px; font-size:11px; color:var(--text3); margin-top:4px; }
 .onb-card .oc-days.stuck { color:var(--red); font-weight:600; }
 .onb-card select { margin-top:8px; width:100%; }
+/* ── 手機「更多」選單 ── */
+.more-group { margin-bottom:14px; }
+.more-gt { font-size:12px; color:var(--text3); margin:0 2px 6px; }
+.more-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.more-tile { font:inherit; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; height:70px; border-radius:12px; border:1px solid var(--border); background:var(--bg3); color:var(--text); font-size:13px; cursor:pointer; }
+.more-tile svg.ic { width:22px; height:22px; color:var(--text2); }
+.more-tile.on { border-color:var(--text); font-weight:600; }
+.more-foot { display:flex; gap:8px; justify-content:center; border-top:1px solid var(--border); padding-top:10px; margin-top:4px; }
+.more-foot .btn { height:40px; }
 /* ── 產品開發看板 ── */
 .dev-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
 .dev-q { width:200px; height:32px; }
@@ -1877,7 +1886,6 @@ function toggleTheme(){var h=document.documentElement;var t=h.getAttribute('data
       <div id="sectionTabs"></div>
       <span style="flex:1"></span>
       <div id="topbarActions"></div>
-      <button class="btn btn-ghost btn-sm hide-desktop" onclick="openMoreMenu()" aria-label="更多"><svg class=ic><use href=#i-more></use></svg></button>
       <button class="btn btn-ghost btn-sm" onclick="openGlobalSearch()" title="搜尋（⌘K）" aria-label="搜尋"><svg class=ic><use href=#i-search></use></svg></button>
       <button class="btn btn-secondary tb-log" onclick="openQuickLogPicker()" title="記錄聯絡（N）">記錄</button>
     </div>
@@ -2265,7 +2273,7 @@ function markSection(page) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.querySelectorAll('.bnav-item').forEach(n => n.classList.remove('active'));
   const nav = document.getElementById('nav-' + sec.key); if (nav) nav.classList.add('active');
-  const bkey = (page === 'mme' || page === 'performance' || page === 'bonus') ? 'me' : (page === 'mtoday' || page === 'today') ? 'home' : (page === 'company' || page === 'leads' || page === 'mclients') ? 'lists' : /^cc|^coldcall/.test(page) ? 'cc' : 'more';
+  const bkey = (page === 'mtoday' || page === 'today') ? 'home' : (page === 'company' || page === 'leads' || page === 'mclients') ? 'lists' : /^cc|^coldcall/.test(page) ? 'cc' : 'more';
   const bnav = document.getElementById('bnav-' + bkey); if (bnav) bnav.classList.add('active');
   document.getElementById('topbarTitle').textContent = page === 'company' ? '公司' : page === 'mclients' ? '客戶' : page === 'mtoday' ? '今天' : page === 'mme' ? '我的' : sec.label;
   const tabs = document.getElementById('sectionTabs');
@@ -2274,20 +2282,22 @@ function markSection(page) {
     : '';
 }
 function openMoreMenu() {
-  const b = function (pg, ico, label) { return '<button class="btn btn-secondary" style="justify-content:flex-start;width:100%;margin-bottom:8px;height:44px" onclick="closeModal();navigate(\'' + pg + '\')">' + label + '</button>'; };
+  // 分組的磚塊選單；目前所在頁面亮起來
+  const t = function (pg, ico, label) {
+    return '<button class="more-tile' + (currentPage === pg ? ' on' : '') + '" onclick="closeModal();navigate(\'' + pg + '\')"><svg class=ic><use href=#i-' + ico + '></use></svg><span>' + label + '</span></button>';
+  };
+  const g = function (title, tiles) { return '<div class="more-group"><div class="more-gt">' + title + '</div><div class="more-grid">' + tiles + '</div></div>'; };
   const dark = document.documentElement.getAttribute('data-theme') !== 'light';
   openModal('更多', ''
-    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">'
-    + b('mclients', '', '找客戶') + b('standup', '', '站會')
-    + b('onboard', '', '導入看板') + b('devboard', '', '產品開發')
-    + b('ccboard', '', '陌開進度') + b('ccpool', '', '公海')
-    + b('ccstats', '', '陌開統計')
-    + b('performance', '', '業績明細') + b('bonus', '', '獎金試算')
-    + b('quotes', '', '報價單') + b('pricing', '', '價格表') + b('decks', '', '簡報')
-    + b('feed', '', '動態') + b('settings', '', '設定')
-    + '</div>'
-    + (isAndroid() ? '<button class="btn btn-ghost" style="width:100%;height:44px" onclick="opDialToggle()">撥號：' + (opDialOn() ? 'OP 開店包' : '手機內建') + '</button>' : '')
-    + '<button class="btn btn-ghost" style="width:100%;height:44px" onclick="toggleTheme();closeModal()">' + (dark ? '切成淺色' : '切成深色') + '</button>');
+    + g('我的', t('mme', 'chart', '業績') + t('bonus', 'dash', '獎金試算') + t('standup', 'cal', '站會'))
+    + g('看板', t('onboard', 'flag', '導入看板') + t('devboard', 'pencil', '產品開發'))
+    + g('陌開', t('ccpool', 'users', '公海') + t('ccstats', 'chart', '陌開統計'))
+    + g('工具', t('quotes', 'doc', '報價單') + t('pricing', 'box', '價格表') + t('decks', 'img', '簡報'))
+    + g('其他', t('feed', 'clip', '動態') + t('settings', 'more', '設定'))
+    + '<div class="more-foot">'
+    + (isAndroid() ? '<button class="btn btn-ghost" onclick="opDialToggle()">撥號：' + (opDialOn() ? 'OP 開店包' : '手機內建') + '</button>' : '')
+    + '<button class="btn btn-ghost" onclick="toggleTheme();closeModal()"><svg class=ic><use href=#i-' + (dark ? 'sun' : 'moon') + '></use></svg> ' + (dark ? '淺色' : '深色') + '</button>'
+    + '</div>');
 }
 
 // 改用台灣大「OP 開店包」撥出（Android；iPhone 要在系統設定把預設通話 App 改成 OP 開店包）
@@ -13143,7 +13153,7 @@ db.auth.onAuthStateChange(async (event, session) => {
   <div class="bnav-item" id="bnav-lists" onclick="navigate('mclients')"><div class="bnav-icon"><svg class=ic><use href=#i-users></use></svg></div><div class="bnav-label">客戶</div></div>
   <div class="bnav-item bnav-rec" onclick="onFabClick()" aria-label="記錄聯絡"><div class="bnav-big"><svg class=ic><use href=#i-mic></use></svg></div></div>
   <div class="bnav-item" id="bnav-cc" onclick="navigate('ccboard')"><div class="bnav-icon"><svg class=ic><use href=#i-phone></use></svg></div><div class="bnav-label">陌開</div></div>
-  <div class="bnav-item" id="bnav-me" onclick="navigate('mme')"><div class="bnav-icon"><svg class=ic><use href=#i-chart></use></svg></div><div class="bnav-label">我的</div></div>
+  <div class="bnav-item" id="bnav-more" onclick="openMoreMenu()"><div class="bnav-icon"><svg class=ic><use href=#i-more></use></svg></div><div class="bnav-label">更多</div></div>
 </div>
 <button id="fab" onclick="onFabClick()" aria-label="記錄聯絡" style="display:none !important"><svg class=ic><use href=#i-doc></use></svg></button>
 </body>
