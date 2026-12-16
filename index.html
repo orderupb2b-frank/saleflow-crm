@@ -538,6 +538,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .dev-title { font-size:12.5px; font-weight:500; line-height:18px; }
 .dev-meta { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-top:6px; font-size:11px; color:var(--text3); }
 .dev-meta .badge { font-size:10.5px; padding:1px 7px; }
+.dev-who { font-size:10.5px; line-height:16px; padding:0 7px; border-radius:8px; border:1px solid var(--border2, var(--border)); color:var(--text2); }
 .dev-foot { margin-left:auto; }
 .dev-foot.stale { color:var(--red); font-weight:600; }
 .dev-warn { font-size:11.5px; color:var(--red); padding:2px 4px 4px; }
@@ -10697,7 +10698,7 @@ const DEV_LIMIT = { '下一個': 5, '開發中': 2 };
 const DEV_KINDS = ['新功能', '優化', 'Bug', '客製', '內部'];
 const DEV_KIND_CLS = { '新功能': 'badge-green', '優化': 'badge-blue', 'Bug': 'badge-red', '客製': 'badge-purple', '內部': 'badge-gray' };
 const DEV_LIVE_DAYS = 30;
-let _dev = { items: [], kind: '', q: '', showHold: false, showAllLive: false, mcol: '下一個', dragId: null };
+let _dev = { items: [], kind: '', who: '', q: '', showHold: false, showAllLive: false, mcol: '下一個', dragId: null };
 
 async function renderDevBoard() {
   const { data, error } = await db.from('dev_items').select('*').order('rank');
@@ -10710,6 +10711,7 @@ function devFiltered() {
   const q = _dev.q.trim().toLowerCase();
   return _dev.items.filter(function (it) {
     if (_dev.kind && it.kind !== _dev.kind) return false;
+    if (_dev.who && devClients(it.client).indexOf(_dev.who) < 0) return false;
     if (q && ((it.title || '') + ' ' + (it.client || '') + ' ' + (it.area || '') + ' ' + (it.detail || '') + ' ' + (it.source || '')).toLowerCase().indexOf(q) < 0) return false;
     return true;
   });
@@ -10720,6 +10722,7 @@ function devColItems(list, st) {
   else arr.sort(function (a, b) { return a.rank - b.rank; });
   return arr;
 }
+function devClients(s) { return String(s || '').split(/\s*[、,，\/／]\s*/).filter(Boolean); }
 function devDays(it) { return it.status_at ? Math.floor((Date.now() - new Date(it.status_at).getTime()) / 864e5) : null; }
 function devDraw() {
   if (currentPage !== 'devboard') return;
@@ -10727,10 +10730,14 @@ function devDraw() {
   const list = devFiltered();
   const mob = isMobile();
   const kindOpts = '<option value="">全部類型</option>' + DEV_KINDS.map(function (k) { return '<option' + (_dev.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('');
+  const whoCnt = {}; _dev.items.forEach(function (x) { if (x.status !== '已上線') devClients(x.client).forEach(function (c) { whoCnt[c] = (whoCnt[c] || 0) + 1; }); });
+  const whoList = Object.keys(whoCnt).sort(function (a, b) { return whoCnt[b] - whoCnt[a]; });
+  if (_dev.who && whoList.indexOf(_dev.who) < 0) whoList.push(_dev.who);
   const holdN = list.filter(function (it) { return it.status === '暫緩'; }).length;
   let html = '<div class="dev-bar">'
     + '<input class="form-input dev-q" placeholder="搜尋" value="' + esc(_dev.q) + '" oninput="_dev.q=this.value;devDrawSoon()">'
     + '<select class="form-select dev-sel" onchange="_dev.kind=this.value;devDraw()">' + kindOpts + '</select>'
+    + (whoList.length ? '<select class="form-select dev-sel" onchange="_dev.who=this.value;devDraw()"><option value="">全部客戶</option>' + whoList.map(function (w) { return '<option' + (_dev.who === w ? ' selected' : '') + '>' + esc(w) + '</option>'; }).join('') + '</select>' : '')
     + (holdN || _dev.showHold ? '<button class="btn btn-ghost btn-sm" onclick="_dev.showHold=!_dev.showHold;devDraw()">' + (_dev.showHold ? '收起暫緩' : '暫緩 ' + holdN) + '</button>' : '')
     + '<span class="dev-hint hide-mobile">拖拉卡片改狀態和先後</span>'
     + '</div>';
@@ -10787,7 +10794,7 @@ function devCardHtml(it, i, st, mob) {
     + ' onclick="devOpen(\'' + it.id + '\')">'
     + '<div class="dev-top">' + (ordered ? '<span class="dev-no">' + (i + 1) + '</span>' : '') + '<span class="dev-title">' + esc(it.title) + '</span></div>'
     + '<div class="dev-meta"><span class="badge ' + (DEV_KIND_CLS[it.kind] || 'badge-gray') + '">' + esc(it.kind || '') + '</span>'
-    + (it.client ? '<span class="dev-client">' + esc(it.client) + '</span>' : '')
+    + devClients(it.client).map(function (c) { return '<span class="dev-who">' + esc(c) + '</span>'; }).join('')
     + (foot ? '<span class="dev-foot' + (stale ? ' stale' : '') + '">' + esc(foot) + '</span>' : '')
     + '</div></div>';
 }
@@ -10867,7 +10874,7 @@ function devOpen(id) {
     + '</div>'
     + (ordered ? '<div class="dev-movebar"><span>順序</span><button class="btn btn-secondary btn-sm" onclick="devNudge(\'' + it.id + '\',\'top\')">移到最上面</button><button class="btn btn-secondary btn-sm" onclick="devNudge(\'' + it.id + '\',-1)">往上</button><button class="btn btn-secondary btn-sm" onclick="devNudge(\'' + it.id + '\',1)">往下</button></div>' : '')
     + '<div class="dev-row">'
-    + '<div class="form-group"><label class="form-label">哪家客戶要的</label><input class="form-input" id="dvClient" value="' + esc(v.client || '') + '" placeholder="沒有就空白"></div>'
+    + '<div class="form-group"><label class="form-label">誰要的</label><input class="form-input" id="dvClient" value="' + esc(v.client || '') + '" placeholder="多個用、分開"></div>'
     + '<div class="form-group"><label class="form-label">分類</label><input class="form-input" id="dvArea" list="dvAreas" value="' + esc(v.area || '') + '"><datalist id="dvAreas">' + Object.keys(areas).map(function (a) { return '<option value="' + esc(a) + '">'; }).join('') + '</datalist></div>'
     + '</div>'
     + '<div class="form-group"><label class="form-label">說明</label><textarea class="form-textarea" id="dvDetail" rows="3" placeholder="背景、怎樣算做完">' + esc(v.detail || '') + '</textarea></div>'
