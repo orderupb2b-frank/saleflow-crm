@@ -6,6 +6,7 @@
 // 不需要 Supabase service_role key：所有資料存取都以「登入的那位業務」身分進行。
 
 import puppeteer from '@cloudflare/puppeteer';
+import { buildQuote, quoteCatalog } from './quote-core.js';
 
 const TZ_OFFSET_MS = 8 * 3600 * 1000; // Asia/Taipei
 const BLOCKED_STAGES = ['結案', '簽約進件']; // 這兩個階段有後續流程（結案原因、轉客戶），只能在 CRM 裡操作
@@ -211,6 +212,11 @@ async function api(request, env, url, ectx) {
   if (m === 'POST' && path === '/api/cold-calls') return json(await importColdCalls(ctx, await readBody(request)));
   if (m === 'GET' && path === '/api/dev') return json(await listDev(ctx));
   if (m === 'POST' && path === '/api/dev') return json(await saveDev(ctx, await readBody(request)));
+  if (m === 'GET' && path === '/api/quote/options') return json(quoteOptions());
+  if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})\/quotes$/)) && m === 'GET') return json(await listQuotes(ctx, mm[1]));
+  if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})\/quote$/)) && m === 'GET') return json(await getQuote(ctx, mm[1]));
+  if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})\/quotes$/)) && m === 'POST') return json(await createQuote(ctx, mm[1], await readBody(request)));
+  if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})\/contacts$/)) && m === 'POST') return json(await saveContact(ctx, mm[1], await readBody(request)));
   if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})\/deals$/)) && m === 'GET') return json(await getDeals(ctx, mm[1]));
   if ((mm = path.match(/^\/api\/leads\/([0-9a-f-]{36})\/deals$/)) && m === 'POST') return json(await recordDeal(ctx, mm[1], await readBody(request)));
   if ((mm = path.match(/^\/api\/deals\/([0-9a-f-]{36})$/)) && m === 'PATCH') return json(await updateDeal(ctx, mm[1], await readBody(request)));
@@ -485,7 +491,7 @@ async function getLead({ db, url }, id) {
   for (const k of ['product_type', 'amount', 'need_types', 'lost_reason', 'watch_note']) if (l[k] != null && l[k] !== '') extra[k] = l[k];
   return {
     ...withLink(leadSummary(l, L), url.origin), ...extra,
-    contacts: contacts.map(c => ({ name: c.name, title: c.role || null, phone: c.phone || null, email: c.email || null, line: c.line_id || null })),
+    contacts: contacts.map(c => ({ contact_id: String(c.id), name: c.name, title: c.role || null, phone: c.phone || null, email: c.email || null, line: c.line_id || null })),
     recent_activities: acts.map(a => ({
       when: toTW(a.created_at), type: ACTIVITY_TYPES[a.type] || a.type, by: L.userName(a.user_id),
       contact: contacts.find(c => c.id === a.contact_id)?.name || null, content: a.content
@@ -1030,6 +1036,146 @@ async function recordDeal({ db, me, url, env: ctxEnv, tk: ctxTk }, leadId, b) {
   catch (e) { notes.push('成交單已建立，但回簽檔沒存成功：' + (e.message || e) + '。請再用 attach_deal_file 補附'); }
   return { ok: true, lead: lead.name, deal: dealView(ct), files, notes: notes.length ? notes : undefined, crm_link: url.origin + '/#lead=' + leadId };
 }
+// ───────────────────────── 聯絡人（新增／修改） ─────────────────────────
+const contactOut = c => ({ contact_id: String(c.id), name: c.name, title: c.role || null, phone: c.phone || null, email: c.email || null, line: c.line_id || null, note: c.note || null });
+async function saveContact({ db, me, url }, leadId, b) {
+  const lead = await loadLead({ db }, leadId);
+  const str = k => (b[k] === undefined || b[k] === null) ? undefined : String(b[k]).trim();
+  const f = { name: str('name'), role: str('title'), phone: str('phone'), email: str('email'), line_id: str('line'), note: str('note') };
+  if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) throw new HttpError(400, 'Email 格式不正確');
+  const cs = await db.get(`contacts?lead_id=eq.${leadId}&select=id,name,role,phone,email,line_id,note&order=id`);
+  const link = url.origin + '/#lead=' + leadId;
+  if (b.contact_id !== undefined && b.contact_id !== null && String(b.contact_id).trim() !== '') {
+    const cur = cs.find(c => String(c.id) === String(b.contact_id).trim());
+    if (!cur) throw new HttpError(404, '這家沒有這位聯絡人（contact_id 請用 get_lead 取得）');
+    if (f.name === '') throw new HttpError(400, 'name（姓名）不能改成空白');
+    const patch = {};
+    for (const k of Object.keys(f)) if (f[k] !== undefined && f[k] !== (cur[k] || '')) patch[k] = (k === 'name') ? f[k] : (f[k] || null);
+    if (!Object.keys(patch).length) return { ok: true, lead: lead.name, updated: false, message: '內容沒有變', contact: contactOut(cur), crm_link: link };
+    await db.update('contacts', `id=eq.${encodeURIComponent(cur.id)}&lead_id=eq.${leadId}`, patch);
+    return { ok: true, lead: lead.name, updated: true, changed: Object.keys(patch).map(k => ({ role: 'title', line_id: 'line' }[k] || k)), before: contactOut(cur), contact: contactOut({ ...cur, ...patch }), crm_link: link };
+  }
+  if (!f.name) throw new HttpError(400, '新增聯絡人要有 name（姓名）；要改既有的聯絡人請帶 contact_id');
+  const same = cs.filter(c => (c.name || '').trim() === f.name || (f.email && (c.email || '').trim().toLowerCase() === f.email.toLowerCase()) || (f.phone && normPhone(c.phone) && normPhone(c.phone) === normPhone(f.phone)));
+  if (same.length && !b.allow_duplicate) throw new HttpError(409, `這家已經有相近的聯絡人：${same.map(c => `${c.name}（contact_id ${c.id}）`).join('、')}。要改資料請帶 contact_id；確定是不同人再帶 allow_duplicate=true`);
+  const row = await db.insert('contacts', { name: f.name, role: f.role || null, phone: f.phone || null, email: f.email || null, line_id: f.line_id || null, note: f.note || null, lead_id: leadId, user_id: me.id, created_at: new Date().toISOString() });
+  return { ok: true, lead: lead.name, created: true, contact: contactOut(row || { id: '', ...f }), crm_link: link };
+}
+
+// ───────────────────────── 報價單（查、開） ─────────────────────────
+// 報價單存在 notes（content 以 QUOTE_PREFIX 開頭的 JSON：summary＝金額摘要、snapshot＝整張內容）。
+// 開新報價用 quote-core.js：那是 CRM「新報價單」畫面的同一套程式，所以算法與預設內容一致。
+const QUOTE_KIND = { new: '新約', renewal: '續約', custom: '客製案' };
+const BILL_ZH = { month: '月費', year: '年費', once: '一次性', gift: '贈送' };
+async function loadQuotes(db, leadId) {
+  const notes = await db.get(`notes?lead_id=eq.${leadId}&content=like.${encodeURIComponent(QUOTE_PREFIX)}*&select=id,content,quote_status,created_at,user_id&order=created_at.desc`);
+  const recs = notes.map(n => { try { return { note: n, rec: JSON.parse(n.content.slice(QUOTE_PREFIX.length)) }; } catch { return null; } }).filter(Boolean);
+  let won = new Set();
+  if (recs.length) { try { won = new Set((await db.get(`contracts?quote_note_id=in.(${recs.map(r => r.note.id).join(',')})&select=quote_note_id`)).map(c => String(c.quote_note_id))); } catch { } }
+  return recs.map(r => ({ ...r, won: won.has(String(r.note.id)) }));
+}
+function quoteBrief({ note, rec, won }) {
+  const sm = rec.summary || {}, S = rec.snapshot || {}, sends = Array.isArray(rec.sends) ? rec.sends : [];
+  return {
+    quote_no: sm.quoteNo || S.quote?.no || '', date: sm.date || S.quote?.date || null, valid_until: sm.valid || S.quote?.valid || null,
+    kind: QUOTE_KIND[sm.kind || S.quote?.kind] || '新約', plan: sm.planName || S.plan?.name || null, months: sm.months || null,
+    subtotal: num(sm.subtotal), tax: num(sm.tax), total: num(sm.grand),
+    status: won ? '已成交' : note.quote_status === 'void' ? '已作廢' : (note.quote_status === 'sent' || sends.length) ? `已送出（第 ${Math.max(1, sends.length)} 版）` : '草稿（還沒送出）',
+    format: S.cv3 ? '新報價單' : '原報價單', saved_by: rec.savedBy || null, updated: toTW(rec.updatedAt || note.created_at)
+  };
+}
+async function listQuotes({ db, url }, leadId) {
+  const lead = await loadLead({ db }, leadId);
+  const qs = (await loadQuotes(db, leadId)).map(quoteBrief);
+  return { lead: lead.name, count: qs.length, quotes: qs, crm_link: url.origin + '/#lead=' + leadId, hint: qs.length ? undefined : '這家還沒有報價單。要開可以用 create_quote。' };
+}
+async function getQuote({ db, url }, leadId) {
+  const lead = await loadLead({ db }, leadId);
+  const all = await loadQuotes(db, leadId);
+  if (!all.length) throw new HttpError(404, '這家還沒有報價單');
+  const no = (url.searchParams.get('no') || '').trim();
+  const hit = no ? all.find(r => (r.rec.summary?.quoteNo || '') === no) : (all.length === 1 ? all[0] : null);
+  if (!hit) throw new HttpError(no ? 404 : 400, (no ? `找不到報價編號 ${no}。` : '這家有好幾張報價單，請帶 quote_no。') + '現有：' + all.map(r => r.rec.summary?.quoteNo).filter(Boolean).join('、'));
+  const S = hit.rec.snapshot || {};
+  const rows = (S.prices || []).map(p => {
+    const a = num(p.amount), s = num(p.sale), qn = num(p.qty), qty = Math.max(0, qn == null ? 1 : qn);
+    const disc = a != null && s != null && s < a, unit = a != null ? a : s, fin = disc ? s : unit;
+    const bill = BILL_ZH[p.bill] ? p.bill : (p.preset === 'sub' || /訂閱|月費/.test(p.type || '')) ? 'month' : /年費|年約/.test(p.type || '') ? 'year' : p.preset === 'gift' ? 'gift' : 'once';
+    return { item: p.item || '', billing: (p.cyc && (bill === 'month' || bill === 'year')) ? '週期性費用' : BILL_ZH[bill], note: p.note || '', unit_price: unit, ...(disc ? { deal_price: fin } : {}), qty, amount: fin == null ? null : Math.round(fin * qty) };
+  });
+  const bonus = { months: parseInt(S.plan?.bonus) || 0, orders: parseInt(S.plan?.bonusOrders) || 0, ai_points: parseInt(S.plan?.bonusAI) || 0 };
+  return {
+    lead: lead.name, ...quoteBrief(hit),
+    client: S.client ? { name: S.client.name || '', tax_id: S.client.taxId || '', contact: S.client.contact || '', phone: S.client.phone || '' } : null,
+    sales: S.vendor ? { name: S.vendor.contact || '', phone: S.vendor.phone || '' } : null,
+    term: { months: parseInt(S.plan?.months) || hit.rec.summary?.months || null, start: S.plan?.start || null, end: S.plan?.end || null },
+    ...(bonus.months || bonus.orders || bonus.ai_points ? { bonus } : {}),
+    rows,
+    other_gifts: (S.promos?.items || []).map(x => [x.title, x.main, x.sub].map(v => String(v || '').trim()).filter(Boolean).join('｜')).filter(Boolean),
+    terms: (S.terms || []).filter(t => t && (t.k || t.v)).map(t => ({ name: t.k || '', text: t.v || '' })),
+    ...(S.doc?.closing ? { note: S.doc.closing } : {}),
+    crm_link: url.origin + '/#lead=' + leadId, hint: '要看排版、下載 PDF／Word 或修改，請在 CRM 這家公司的「報價單」打開這張。'
+  };
+}
+function quoteOptions() {
+  const c = quoteCatalog();
+  return {
+    plans: c.plans, setup_fee: { 含導入顧問: c.setup.with_consultant, 不含導入顧問: c.setup.without_consultant }, items: c.items,
+    note: '金額皆未稅。items 的 key 用在 create_quote 的 items[].key；目錄沒有的項目用 name＋price 自己填。API 串接一支含建置費與年維護費兩列。'
+  };
+}
+async function createQuote({ db, me, url }, leadId, b) {
+  const lead = await loadLead({ db }, leadId);
+  const kind = b.kind === 'renewal' ? 'renewal' : (b.kind === undefined || b.kind === null || b.kind === '' || b.kind === 'new') ? 'new' : null;
+  if (!kind) throw new HttpError(400, 'kind 只能是 new（新約）或 renewal（續約）；純客製專案的報價請在 CRM 開');
+  if (b.start_date && !isDate(b.start_date)) throw new HttpError(400, 'start_date 要是 YYYY-MM-DD');
+  const [cs, profs, existing] = await Promise.all([
+    db.get(`contacts?lead_id=eq.${leadId}&select=id,name,phone&order=id`),
+    db.get(`user_profiles?id=eq.${lead.user_id || me.id}&select=*`).catch(() => []),
+    loadQuotes(db, leadId)
+  ]);
+  let ct = cs[0] || null, ctNote;
+  if (b.contact_name) {
+    const k = String(b.contact_name).trim();
+    const hit = cs.find(c => c.name === k) || cs.find(c => (c.name || '').includes(k) || k.includes(c.name || '\u0000'));
+    if (hit) ct = hit; else { ct = { name: k, phone: '' }; ctNote = `「${k}」不在這家的聯絡人名單裡，報價單上先照你給的名字寫（沒有電話）。要補進 CRM 可以用 save_contact。`; }
+  }
+  const p = profs?.[0];
+  const vendor = p ? { contact: p.quote_name || p.full_name || '', phone: p.phone || '' } : (lead.user_name ? { contact: lead.user_name, phone: '' } : null);
+  const today = todayTW(), hm = new Date(Date.now() + TZ_OFFSET_MS).toISOString().slice(11, 16).replace(':', '');
+  const taken = new Set(existing.map(r => r.rec.summary?.quoteNo).filter(Boolean));
+  let no = `OUB${today.replaceAll('-', '').slice(2)}${hm}`, tm = hm;
+  for (let i = 0; taken.has(no) && i < 1500; i++) {   // 同一分鐘已經有一張：往後挪一分鐘（跟 CRM 畫面同一個規則）
+    const t = new Date(Date.UTC(2000 + +no.slice(3, 5), +no.slice(5, 7) - 1, +no.slice(7, 9), +no.slice(9, 11), +no.slice(11, 13) + 1));
+    const z = n => String(n).padStart(2, '0');
+    no = `OUB${z(t.getUTCFullYear() % 100)}${z(t.getUTCMonth() + 1)}${z(t.getUTCDate())}${z(t.getUTCHours())}${z(t.getUTCMinutes())}`; tm = no.slice(9);
+  }
+  let q;
+  try {
+    q = buildQuote({
+      kind, plan: String(b.plan || '').trim().toLowerCase(), months: b.months, bonus_months: b.bonus_months, bonus_orders: b.bonus_orders, bonus_ai: b.bonus_ai,
+      consultant: b.consultant === undefined || b.consultant === null ? undefined : !(b.consultant === false || b.consultant === 'false' || b.consultant === 'no'),
+      monthly_price: b.monthly_price, setup_price: b.setup_price, items: Array.isArray(b.items) ? b.items : [],
+      start_date: b.start_date || '', valid_days: b.valid_days, payment_terms: b.payment_terms, note: b.note,
+      date: today, tm, no,
+      client: { name: lead.name || '', taxId: lead.tax_id || '', contact: ct?.name || lead.company || '', phone: ct?.phone || '' }, vendor
+    });
+  } catch (e) { throw new HttpError(400, '報價內容有問題：' + (e.message || e)); }
+  const sm = q.summary;
+  const out = {
+    lead: lead.name, kind: QUOTE_KIND[kind], plan: sm.planName, term: q.term, client_contact: ct?.name || null, sales: vendor?.contact || null,
+    rows: q.rows, gifts: q.gifts, subtotal: sm.subtotal, tax: sm.tax, total: sm.grand, valid_until: sm.valid,
+    warnings: [...q.warnings, ...(ctNote ? [ctNote] : [])]
+  };
+  if (!out.warnings.length) delete out.warnings;
+  if (!(b.confirm === true || b.confirm === 'true')) return { preview: true, ...out, hint: '這是試算，還沒寫進 CRM。把明細、贈送與未稅／稅／含稅金額複述給使用者，確認後用同樣的參數加 confirm=true 再呼叫一次。' };
+  const record = { version: 1, kind: 'orderup_quote', summary: sm, snapshot: q.snapshot, rev: 0, history: [], sends: [], updatedAt: new Date().toISOString(), savedBy: me.name, via: 'ai' };
+  const payload = { content: QUOTE_PREFIX + JSON.stringify(record), lead_id: leadId, user_id: me.id, created_at: new Date().toISOString() };
+  try { const acc = (await db.get(`accounts?lead_id=eq.${leadId}&select=id&limit=1`))?.[0]; if (acc?.id) payload.account_id = acc.id; } catch { }
+  await db.insert('notes', payload);
+  return { ok: true, quote_no: sm.quoteNo, ...out, status: '草稿（還沒送出）', crm_link: url.origin + '/#lead=' + leadId, next: '已存進 CRM 這家公司的「報價單」。請業務在 CRM 打開這張確認內容，再下載 PDF／Word 給客戶；要調整也在 CRM 改。' };
+}
+
 // 從報價單快照算成交明細（和 CRM 畫面「報價成交」同一套規則）
 async function quoteDeal(db, noteId) {
   try {

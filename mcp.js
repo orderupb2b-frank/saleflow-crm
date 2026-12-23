@@ -3,7 +3,7 @@
 // 其他路徑原樣交給 worker.js。工具一律轉呼叫既有的 /api，權限與邏輯完全共用。
 import app from './worker.js';
 
-const SERVER = { name: 'saleflow-crm', version: '1.8.0' };
+const SERVER = { name: 'saleflow-crm', version: '1.9.0' };
 const INSTRUCTIONS = `你在操作奧德上（OrderUp B2B）的 SaleFlow CRM。一律繁體中文、簡潔回覆。
 - 對話開始先呼叫 get_me 取得使用者、角色與今天日期（台北時間），相對日期都用它換算成 YYYY-MM-DD。
 - 記錄活動：search_leads 找公司 → 整理內容（重點、需求、下一步，不加料）→ 先向使用者複述公司、類型、聯絡人、內容、下次聯絡日並取得確認 → add_activity。有下次聯絡日又講得出要做什麼時，content 最後加一行「→ 下一步 MM/DD：要做什麼」（CRM 的到期清單會顯示這句）。
@@ -24,6 +24,8 @@ const INSTRUCTIONS = `你在操作奧德上（OrderUp B2B）的 SaleFlow CRM。�
 - 找名單／挖信箱時：拿到候選公司先用 check_duplicates 一次比對（公司名、電話、Email、統編都可以帶），回報哪些已經在 CRM（是誰的、什麼狀態）、哪些全新。要在外部自己去重時用 export_names 撈全部名單（看 next_offset 分頁）。
 - 把新名單丟進陌開：import_cold_calls 先不帶 confirm 看預覽（會自動跳過已存在的），跟使用者確認後再帶 confirm=true。預設進公海；使用者說要給自己才設 assign_to_me。
 - 產品開發看板（給工程師 Jack 的需求）：問「現在在做什麼／接下來做什麼」用 list_dev_items；要開需求、改狀態或排順序用 save_dev_item。狀態：待排 → 下一個（上限 5）→ 開發中（上限 2）→ 測試站 → 已上線，另有暫緩。新需求預設進「待排」，要排到最前面帶 position=1。寫入前先複述標題、狀態、類型並確認。
+- 聯絡人：get_lead 會列出這家的聯絡人與 contact_id。新增或修改用 save_contact（改既有的要帶 contact_id；只帶要改的欄位），寫入前複述公司、姓名、職稱、電話、Email 並確認。
+- 報價單：這家開過哪些用 list_quotes，看某一張的明細與條件用 get_quote。開新報價用 create_quote（開出來是 CRM 的「新報價單」，可開新約與續約）：不確定方案或項目就先 get_quote_options；第一次呼叫不帶 confirm，會回試算（明細、贈送、未稅／稅／含稅），把內容複述給使用者確認後，再用同樣參數加 confirm=true 寫入。方案、價格、折扣、贈送、月數只照使用者講的填，沒講的不要自己加；使用者沒講是否含導入顧問時先問。寫入後給 crm_link，請業務在 CRM 打開確認再下載 PDF／Word 給客戶，要改也在 CRM 改。純客製專案的報價請在 CRM 開。
 - 只根據工具回傳資料回答，不捏造；沒有刪除功能。`;
 
 const T = (name, description, properties = {}, required = [], readOnly = true, meta) => ({
@@ -39,7 +41,42 @@ const owner = S('僅主管有效：業務姓名，或 all 代表全隊');
 const TOOLS = [
   T('get_me', '取得目前登入者、角色、今天日期（台北）、可用階段與活動類型。每段對話先呼叫一次。'),
   T('search_leads', '用公司名/簡稱/統編/聯絡人姓名或電話搜尋名單', { q: S('關鍵字') }, ['q']),
-  T('get_lead', '看一筆名單的完整狀況：階段、負責業務、下次聯絡日、聯絡人、最近 15 筆活動', { lead_id: S('名單 id（先用 search_leads 取得）') }, ['lead_id']),
+  T('get_lead', '看一筆名單的完整狀況：階段、負責業務、下次聯絡日、聯絡人（含 contact_id）、最近 15 筆活動', { lead_id: S('名單 id（先用 search_leads 取得）') }, ['lead_id']),
+  T('save_contact', '新增或修改一家公司的聯絡人。不帶 contact_id＝新增（name 必填，會檢查同名／同電話／同 Email）；帶 contact_id＝修改，只改有帶的欄位', {
+    lead_id: S('名單 id'), contact_id: S('要修改的聯絡人 id（get_lead 的 contacts 取得）；新增時不要帶'),
+    name: S('姓名'), title: S('職稱'), phone: S('電話'), email: S('Email'), line: S('LINE ID'), note: S('備註'),
+    allow_duplicate: { type: 'boolean', description: '系統說已有相近的聯絡人、使用者確認是不同人時才設 true' }
+  }, ['lead_id'], false),
+  T('list_quotes', '看一家公司開過的報價單：編號、日期、有效期限、方案、未稅／稅／含稅金額、狀態（草稿／已送出／已成交）', { lead_id: S('名單 id') }, ['lead_id']),
+  T('get_quote', '看一張報價單的內容：費用明細、贈送、合約期間、條款', { lead_id: S('名單 id'), quote_no: S('報價編號（list_quotes 取得）；這家只有一張時可省略') }, ['lead_id']),
+  T('get_quote_options', '開報價單可以選的方案（月費、訂單上限）、建置／導入費，以及可加的項目目錄（加購模組、API 串接、客製人天）與牌價'),
+  T('create_quote', '替一家公司開報價單（CRM 的新報價單，存成草稿）。不帶 confirm 只回試算；使用者確認後帶 confirm=true 才寫進 CRM。金額皆未稅，稅金自動算', {
+    lead_id: S('名單 id'),
+    plan: S('方案', { enum: ['trial', 'light', 'basic', 'growth', 'pro', 'business', 'scale', 'enterprise'] }),
+    kind: S('new＝新約（預設，含建置／導入）；renewal＝續約（只有訂閱與加購）', { enum: ['new', 'renewal'] }),
+    months: { type: 'integer', description: '訂閱月數，預設 12（兩年約＝24）' },
+    bonus_months: { type: 'integer', description: '加贈的使用月數（選填）' },
+    bonus_orders: { type: 'integer', description: '每月加贈的訂單張數（選填）' },
+    bonus_ai: { type: 'integer', description: '每月加贈的 AI 點數（選填）' },
+    consultant: { type: 'boolean', description: '新約才有：true＝含導入顧問（建置＋導入）；false＝只有系統初期建置。預設 true，使用者沒講先問' },
+    monthly_price: { type: 'number', description: '成交月費（未稅）；有給折扣才填，省略＝牌價' },
+    setup_price: { type: 'number', description: '建置／導入的成交價（未稅）；有折扣才填，0＝免收' },
+    items: { type: 'array', description: '其他項目（選填）', items: { type: 'object', properties: {
+      key: S('目錄項目代號（get_quote_options 的 items[].key，例如 points、branch、api_訂單、dev）'),
+      name: S('目錄沒有的項目：自己寫名稱（要同時給 price）；只給 name＋gift=true＝一行贈送說明'),
+      price: { type: 'number', description: '未稅單價。自訂項目必填；目錄項目有折扣才填' },
+      qty: { type: 'number', description: '數量（分館幾館、客製幾人天、自訂項目數量）' },
+      unit: S('自訂項目的單位，例如 場、組'),
+      billing: S('自訂項目的計費方式，預設 once', { enum: ['once', 'month', 'year', 'cycle'] }),
+      system: S('API 串接：對接的系統，例如 鼎新 ERP'), years: { type: 'integer', description: 'API 串接：維護年數，預設跟合約年數' },
+      gift: { type: 'boolean', description: 'true＝這項是送的（金額 0，列進本案優惠）' },
+      note: S('這一列的說明（選填）'), type: S('custom＝客製案件（算客製獎金）；省略＝一般', { enum: ['custom'] })
+    } } },
+    start_date: S('合約起始日 YYYY-MM-DD（選填）'), valid_days: { type: 'integer', description: '報價有效天數，預設 15' },
+    contact_name: S('甲方聯絡人（省略＝這家的第一位聯絡人）'),
+    payment_terms: S('付款條件（省略＝預設條款）'), note: S('第一頁下方的補充說明（選填）'),
+    confirm: { type: 'boolean', description: '使用者看過試算並確認後才設 true' }
+  }, ['lead_id', 'plan'], false),
   T('create_lead', '新增名單（會自動檢查統編與相近名稱重複）', {
     name: S('公司名稱'), tax_id: S('8 碼統編（選填）'), stage: S('階段名稱，預設第一個階段'), product_type: S('產品類型（選填）'),
     contact_name: S('聯絡人'), contact_title: S('職稱'), contact_phone: S('電話'), contact_email: S('Email'),
@@ -125,6 +162,11 @@ const ROUTES = {
   get_me: () => ['GET', '/api/me'],
   search_leads: a => ['GET', '/api/leads' + qs(a, ['q'])],
   get_lead: a => ['GET', '/api/leads/' + id(a)],
+  save_contact: a => ['POST', `/api/leads/${id(a)}/contacts`, pick(a, ['contact_id', 'name', 'title', 'phone', 'email', 'line', 'note', 'allow_duplicate'])],
+  list_quotes: a => ['GET', `/api/leads/${id(a)}/quotes`],
+  get_quote: a => ['GET', `/api/leads/${id(a)}/quote` + qs({ no: a.quote_no }, ['no'])],
+  get_quote_options: () => ['GET', '/api/quote/options'],
+  create_quote: a => ['POST', `/api/leads/${id(a)}/quotes`, pick(a, ['plan', 'kind', 'months', 'bonus_months', 'bonus_orders', 'bonus_ai', 'consultant', 'monthly_price', 'setup_price', 'items', 'start_date', 'valid_days', 'contact_name', 'payment_terms', 'note', 'confirm'])],
   create_lead: a => ['POST', '/api/leads', pick(a, ['name', 'tax_id', 'stage', 'product_type', 'contact_name', 'contact_title', 'contact_phone', 'contact_email', 'owner', 'note', 'source', 'industry', 'star', 'star_note', 'arrived_at', 'confirm_not_duplicate'])],
   assign_lead: a => ['PATCH', `/api/leads/${id(a)}/owner`, pick(a, ['owner', 'note', 'star', 'star_note'])],
   set_source: a => ['PATCH', `/api/leads/${id(a)}/source`, pick(a, ['source'])],
